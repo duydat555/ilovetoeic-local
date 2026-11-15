@@ -1,15 +1,23 @@
 # ai-service
 
-Dịch vụ AI chạy local cho ilovetoeic (Voice Mode). Cùng một mã nguồn chạy trên Mac mini (profile `mac`) và laptop Windows (profile `win-lite`).
+Dịch vụ AI chạy local cho ilovetoeic (Voice Mode). Cùng một mã nguồn cho Mac mini (profile `mac`) và laptop Windows (profile `win-lite`).
+
+## Mac
 
 ```bash
 cd ai-service
-pip install -r requirements.txt
-cp .env.example .env            # đặt AI_PROFILE và AI_SERVICE_TOKEN (chuỗi ngẫu nhiên dài)
-AI_PROFILE=win-lite python -m uvicorn app.main:app --host 127.0.0.1 --port 8100
-curl http://127.0.0.1:8100/health
+scripts/setup_mac.sh                      # cài mọi thứ, tải model (vài GB, mất một lúc)
+.venv/bin/python scripts/doctor.py        # kiểm tra bằng model thật
+scripts/install_launchd.sh                # chạy nền, tự khởi động lại
 ```
 
-- LLM cần Ollama đang chạy (`ollama serve`) và model trong `config.<profile>.toml` đã được `ollama pull`.
-- STT và TTS hiện là bản giả (`backend = "fake"`); bản thật chưa được cài, xem `docs/agents/local-ai.md`.
-- Chạy test: `python -m unittest discover -s tests`.
+Chạy tay: `scripts/run_service.sh` (nghe `127.0.0.1:8100`; đổi bằng `AI_BIND_HOST`, `AI_PORT`). Kiểm tra: `curl http://127.0.0.1:8100/health`.
+
+`voice-samples/` (không commit) chứa file mẫu các giọng tiếng Việt để nghe thử.
+
+## Test
+
+- Đơn vị (không cần model): `.venv/bin/python -m unittest discover -s tests`
+- Đầu-cuối với model thật, dịch vụ đang chạy: `.venv/bin/python scripts/e2e_voice_client.py`
+
+Chi tiết kiến trúc, giao thức và số đo: `docs/agents/local-ai.md`.

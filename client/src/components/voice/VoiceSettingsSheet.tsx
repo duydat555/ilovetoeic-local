@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
 import type { VoiceSettings } from '../../services/ai';
-import { EN_VOICES, MODE_OPTIONS, PERSONA_OPTIONS, SCENARIOS } from './voiceOptions';
+import { EN_VOICES, MODE_OPTIONS, PERSONA_OPTIONS, SCENARIOS, VI_VOICES } from './voiceOptions';
 import { focusRing } from './voiceTheme';
 
 interface VoiceSettingsSheetProps {
@@ -115,6 +115,11 @@ export const VoiceSettingsSheet: React.FC<VoiceSettingsSheetProps> = ({ open, se
                     </button>
                   ))}
                 </div>
+                {settings.persona === 'hot_tempered' && (
+                  <p className="text-sm leading-relaxed text-[var(--vo-muted)]">
+                    Khi bạn đọc sai, trợ lý sẽ mắng ngắn một câu cho vui rồi dạy lại cách phát âm. Chỉ chê cách đọc, không chê con người bạn.
+                  </p>
+                )}
               </Section>
 
               <Section title="Khi bạn nói sai">
@@ -140,6 +145,14 @@ export const VoiceSettingsSheet: React.FC<VoiceSettingsSheetProps> = ({ open, se
                     </select>
                   </div>
                   <div>
+                    <label htmlFor="voice-vi" className="mb-2 block text-sm font-semibold">Giọng tiếng Việt</label>
+                    <select id="voice-vi" value={settings.voices.vi ?? ''} disabled={locked}
+                      onChange={(event) => set({ voices: { ...settings.voices, vi: event.target.value || undefined } })}
+                      className={`h-12 w-full rounded-xl border border-[var(--vo-line)] bg-[var(--vo-surface)] px-4 text-[15px] disabled:opacity-60 ${focusRing}`}>
+                      {VI_VOICES.map((voice) => <option key={voice.value} value={voice.value}>{voice.label}</option>)}
+                    </select>
+                  </div>
+                  <div>
                     <div className="mb-2 flex items-center justify-between text-sm">
                       <label htmlFor="voice-speed" className="font-semibold">Tốc độ nói</label>
                       <span className="tabular-nums text-[var(--vo-muted)]">{settings.speed.toFixed(1)}×</span>
@@ -149,6 +162,21 @@ export const VoiceSettingsSheet: React.FC<VoiceSettingsSheetProps> = ({ open, se
                       className={`h-11 w-full accent-[var(--vo-accent)] disabled:opacity-60 ${focusRing}`} />
                   </div>
                 </div>
+              </Section>
+
+              <Section title="Luyện phát âm">
+                <button type="button" role="switch" disabled={locked}
+                  aria-checked={settings.pronunciation_feedback ?? (settings.mode !== 'assistant')}
+                  onClick={() => set({ pronunciation_feedback: !(settings.pronunciation_feedback ?? (settings.mode !== 'assistant')) })}
+                  className={`flex min-h-12 w-full items-center justify-between rounded-2xl border border-[var(--vo-line)] bg-[var(--vo-surface)] px-4 text-left disabled:opacity-60 ${focusRing}`}>
+                  <span className="pr-3">
+                    <span className="block text-[15px] font-semibold">Nhắc sửa khi mình đọc chưa rõ</span>
+                    <span className="block text-sm text-[var(--vo-muted)]">Trợ lý chỉ ra từ nghe chưa rõ và hướng dẫn đọc lại.</span>
+                  </span>
+                  <span aria-hidden="true" className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${(settings.pronunciation_feedback ?? (settings.mode !== 'assistant')) ? 'bg-[var(--vo-accent)]' : 'bg-[var(--vo-line)]'}`}>
+                    <span className={`absolute top-1 size-5 rounded-full bg-white transition-all ${(settings.pronunciation_feedback ?? (settings.mode !== 'assistant')) ? 'left-6' : 'left-1'}`} />
+                  </span>
+                </button>
               </Section>
 
               <Section title="Hiển thị">

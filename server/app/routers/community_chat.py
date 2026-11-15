@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSock
 from pydantic import BaseModel, Field
 
 from app.db import db
+from app.services import moderation
 from app.security import get_current_user, get_dicebear_avatar, get_optional_current_user
 
 router = APIRouter(prefix="/api/v1/community-chat", tags=["CommunityChat"])
@@ -150,6 +151,10 @@ async def send_chat_message(data: MessageCreate, current_user=Depends(get_curren
     content_text = data.content.strip()
     if not content_text:
         raise HTTPException(status_code=400, detail="Nội dung tin nhắn không được để trống.")
+
+    verdict = await moderation.check(current_user, content_text)
+    if verdict["verdict"] == "block":
+        raise HTTPException(status_code=422, detail=f"Tin nhắn chưa được gửi. {verdict['reason'] or 'Nội dung không phù hợp với cộng đồng.'}")
 
     parent_id = data.reply_to_id.strip() if data.reply_to_id else None
     if parent_id:

@@ -1267,6 +1267,12 @@ class GeminiTranslationService:
                     "cache_source": "rate_limit",
                 }
 
+            local = await self._lookup_local_ai(clean_text, src_lang, target_lang, context)
+            if local is not None:
+                self._save_to_memory_cache(context_hash, local)
+                asyncio.create_task(self._save_to_redis_cache(context_hash, local, ttl=7 * 86400))
+                return local
+
             if not self.client:
                 self.stats["errors"] += 1
                 error = (
@@ -1643,6 +1649,35 @@ class GeminiTranslationService:
         if "timeout" in message or "timed out" in message:
             return "Gemini phản hồi quá chậm. Vui lòng thử lại."
         return "Gemini gặp lỗi khi phân tích từ. Chi tiết đã được ghi trong /api/v1/translate/cache-stats."
+
+    async def _lookup_local_ai(self, text: str, src_lang: str, target_lang: str, context: str) -> Optional[Dict[str, Any]]:
+        """Answer a dictionary lookup with the local LLM. None means "not available, use the next provider".
+
+        Results are cached in memory/Redis only: a 14B model's IPA and nuance are not trustworthy enough to
+        become permanent rows in community_translations.
+        """
+        if not config.AI_LOCAL_TRANSLATE:
+            return None
+        try:
+            from app.services.ai_client import AiTaskError, ai_router
+
+            if not ai_router.enabled:
+                return None
+            raw = await ai_router.post_task("word", {"text": text, "context": context[:500]}, timeout=30.0)
+            result = GeminiWordResult.model_validate({**raw, "source_text": text}).model_dump()
+        except Exception as error:  # AiTaskError, validation errors, anything else: fall back quietly
+            print(f"[!] Local AI lookup skipped ({type(error).__name__}): {str(error)[:200]}")
+            return None
+        if not result.get("translated_text"):
+            return None
+        result["phonetic"] = result.get("phonetic") or result.get("phonetic_us") or ""
+        result.update({
+            "source_lang": src_lang,
+            "target_lang": target_lang,
+            "cached": False,
+            "cache_source": "local_ai",
+        })
+        return result
 
     def _call_gemini_api(
         self,

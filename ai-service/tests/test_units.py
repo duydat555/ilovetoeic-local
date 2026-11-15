@@ -55,6 +55,24 @@ class ChunkerTests(unittest.TestCase):
         self.assertEqual(c.flush(), ["No ending here"])
 
 
+class CjkTests(unittest.TestCase):
+    def test_detects_han_hiragana_katakana_hangul_and_fullwidth_forms(self):
+        from app.voice.lang import has_cjk
+        for sample in ("好吧", "ありがとう", "カタカナ", "안녕하세요", "OK，好", "Hello！", "字幕由Amara.org社区提供"):
+            self.assertTrue(has_cjk(sample), sample)
+
+    def test_leaves_english_and_vietnamese_alone(self):
+        from app.voice.lang import has_cjk, strip_cjk
+        for sample in ("Hello, how are you?", "Phát âm \"schedule\" như thế nào? Đọc là /ˈskedʒuːl/.",
+                       "Ừm… vâng ạ!", "Từ 'invoice' nghĩa là hóa đơn"):
+            self.assertFalse(has_cjk(sample), sample)
+            self.assertEqual(strip_cjk(sample), sample)
+
+    def test_strip_removes_only_the_cjk_part(self):
+        from app.voice.lang import strip_cjk
+        self.assertEqual(strip_cjk("Sure 当然 thing"), "Sure  thing")
+
+
 class LangTests(unittest.TestCase):
     def test_detects(self):
         self.assertEqual(detect_lang("Xin chào, bạn khỏe không?"), "vi")
@@ -76,6 +94,52 @@ class VadTests(unittest.TestCase):
     def test_short_blip_is_ignored(self):
         vad = EnergyVAD(min_silence_ms=300, min_speech_ms=160)
         self.assertEqual(vad.process(silence(100) + tone(40) + silence(600)), [])
+
+
+class PersonaAndHintTests(unittest.TestCase):
+    def test_hot_tempered_persona_scolds_the_sound_but_keeps_hard_limits(self):
+        prompt = build_system_prompt("speaking", "hot_tempered", "instant")
+        self.assertIn("HARD LIMITS", prompt)
+        self.assertIn("no profanity", prompt)
+        self.assertIn("never call the learner stupid", prompt)
+        self.assertIn("criticise the sound, never the person", prompt)
+        self.assertIn("If nothing was unclear, do not scold", prompt)
+
+    def test_persona_prompt_has_no_example_lines_for_the_model_to_parrot(self):
+        prompt = build_system_prompt("speaking", "hot_tempered")
+        for line in ("Sai bét", "nói lại coi", "Trời đất ơi", "nghe ra tiếng người"):
+            self.assertNotIn(line, prompt)
+
+    def test_hint_lists_words_and_carries_the_coaching_instructions(self):
+        from app.voice.prompts import pronunciation_hint
+        self.assertEqual(pronunciation_hint([], None), "")
+        hint = pronunciation_hint([("schedule", 0.31), ("invoice", 0.44)], 0.52)
+        for part in ("'schedule' (0.31)", "'invoice' (0.44)", "clarity 0.52", "never read it out", "IPA",
+                     "stressed syllable", "repeat", "in Vietnamese"):
+            self.assertIn(part, hint)
+        self.assertNotIn("scolding", hint, "only the hot-tempered persona is told to scold")
+        scolding = pronunciation_hint([("schedule", 0.31)], None, scold=True)
+        self.assertIn("scolding line in Vietnamese", scolding)
+        self.assertIn("no insults about the person", scolding)
+
+
+class DotenvTests(unittest.TestCase):
+    def test_reads_file_but_environment_wins(self):
+        import os
+        import tempfile
+        from app.settings import load_dotenv
+        with tempfile.TemporaryDirectory() as d:
+            env = Path(d) / ".env"
+            env.write_text('# comment\nDOTENV_A=from-file\nDOTENV_B="quoted value"\n\nbroken line\n', encoding="utf-8")
+            os.environ["DOTENV_A"] = "from-env"
+            os.environ.pop("DOTENV_B", None)
+            try:
+                load_dotenv(env)
+                self.assertEqual(os.environ["DOTENV_A"], "from-env")
+                self.assertEqual(os.environ["DOTENV_B"], "quoted value")
+            finally:
+                os.environ.pop("DOTENV_A", None)
+                os.environ.pop("DOTENV_B", None)
 
 
 class SettingsPromptTests(unittest.TestCase):

@@ -58,6 +58,7 @@ import { parseTestPartScope, serializeTestPartScope } from '../../utils/testScop
 import { useQuestionActivityBatch } from '../../hooks/useQuestionActivityBatch';
 import { useSavedQuestions } from '../../hooks/useSavedQuestions';
 import { soundFX } from '../../utils/soundEffects';
+import { AiExplainButton } from '../../components/ai/AiExplainButton';
 
 type ChoiceId = 'A' | 'B' | 'C' | 'D';
 
@@ -917,6 +918,8 @@ export const PracticeRunnerPage: React.FC = () => {
                             />
                           ))}
 
+                          {currentGroupChecked && <AiExplainButton questionId={question.id} selected={selectedAnswer} />}
+
                           {currentGroupChecked && question.evidence && (
                             <EvidencePanel evidence={question.evidence} questionNumber={question.questionNumber} explanationEn={question.explanationEn} />
                           )}
@@ -1152,6 +1155,8 @@ export const PracticeRunnerPage: React.FC = () => {
                           hiddenListeningText={!currentGroupChecked && (question.partId === 1 || question.partId === 2)}
                         />
                       ))}
+
+                      {currentGroupChecked && <AiExplainButton questionId={question.id} selected={selectedAnswer} />}
 
                       {currentGroupChecked && question.evidence && (
                         <EvidencePanel evidence={question.evidence} questionNumber={question.questionNumber} explanationEn={question.explanationEn} />

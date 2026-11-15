@@ -22,6 +22,8 @@ export interface VoiceSummaryData {
   newWords: VoiceNewWord[];
   tip: string;
   conversationId: string | null;
+  /** False when the assistant could not write the review (so the screen must not praise or blame). */
+  available: boolean;
 }
 
 export interface VoiceState {
@@ -59,6 +61,7 @@ export interface ServerEvent {
   new_words?: VoiceNewWord[];
   tip?: string;
   conversationId?: string | null;
+  summary_available?: boolean;
 }
 
 export type VoiceAction =
@@ -79,6 +82,11 @@ const FRIENDLY_ERRORS: Record<string, string> = {
   session_limit: 'Cuộc trò chuyện đã đạt thời gian tối đa.',
   auth: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
 };
+
+// The learner only reads English and Vietnamese. If Chinese, Japanese or Korean ever reaches the screen it is a
+// recognition or generation slip, so it is removed here as a last line of defence (the server filters it too).
+const CJK = /[\u1100-\u11ff\u3000-\u30ff\u3130-\u318f\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uff00-\uffef]/g;
+export const stripCjk = (text: string) => text.replace(CJK, '').replace(/\s{2,}/g, ' ').trim();
 
 const lastAssistantOpen = (entries: TranscriptEntry[]) => {
   const last = entries[entries.length - 1];
@@ -102,16 +110,20 @@ const reduceEvent = (state: VoiceState, event: ServerEvent): VoiceState => {
       // The server's muted state is only informational; the local mute switch is the source of truth.
       return { ...state, agent: state.muted && agent === 'listening' ? 'muted' : agent, phase };
     }
-    case 'transcript':
-      if (!event.final || !event.text) return state;
-      return appendEntry(state, { role: 'user', text: event.text, lang: event.lang, source: event.source });
+    case 'transcript': {
+      const text = stripCjk(event.text ?? '');
+      if (!event.final || !text) return state;
+      return appendEntry(state, { role: 'user', text, lang: event.lang, source: event.source });
+    }
     case 'assistant_delta': {
+      const text = stripCjk(event.text ?? '');
+      if (!text) return state;
       const open = lastAssistantOpen(state.entries);
       if (open) {
         return { ...state, entries: state.entries.map((e) =>
-          e.id === open.id ? { ...e, text: `${e.text} ${event.text ?? ''}`.trim() } : e) };
+          e.id === open.id ? { ...e, text: `${e.text} ${text}`.trim() } : e) };
       }
-      return appendEntry(state, { role: 'assistant', text: event.text ?? '', lang: event.lang });
+      return appendEntry(state, { role: 'assistant', text, lang: event.lang });
     }
     case 'interrupted': {
       const open = lastAssistantOpen(state.entries);
@@ -136,6 +148,7 @@ const reduceEvent = (state: VoiceState, event: ServerEvent): VoiceState => {
         newWords: event.new_words ?? [],
         tip: event.tip ?? '',
         conversationId: event.conversationId ?? null,
+        available: event.summary_available !== false,
       } };
     default:
       return state;

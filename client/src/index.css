@@ -19,6 +19,25 @@
     --color-accent-green: 5 150 105;
     --color-accent-red: 220 38 38;
     --color-border-subtle: 226 232 240;
+    --background: var(--color-bg-canvas);
+    --foreground: var(--color-text-primary);
+    --card: var(--color-bg-surface);
+    --card-foreground: var(--color-text-primary);
+    --popover: var(--color-bg-surface);
+    --popover-foreground: var(--color-text-primary);
+    --primary: 138 94 21; /* brand-600, same as bg-brand-600 buttons */
+    --primary-hover: 111 74 16; /* brand-700 */
+    --primary-foreground: 255 255 255;
+    --secondary: var(--color-bg-elevated);
+    --secondary-foreground: var(--color-text-primary);
+    --muted: var(--color-bg-elevated);
+    --muted-foreground: var(--color-text-secondary);
+    --destructive: var(--color-accent-red);
+    --destructive-foreground: 255 255 255;
+    --border: var(--color-border-subtle);
+    --input: var(--color-border-subtle);
+    --ring: 255 199 44; /* brand-500 */
+    --radius: 0.75rem;
     --app-font-scale: 1;
     --app-font-family: 'Inter', 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
     --app-font-weight: 400;
@@ -719,3 +738,41 @@ kbd {
     transition: none !important;
   }
 }
+/* Markdown in AI answers (grammar tutor): spacing, lists and tables like a chat assistant. */
+.tutor-md > * + * { margin-top: 0.7rem; }
+.tutor-md strong { font-weight: 800; }
+.tutor-md ul, .tutor-md ol { padding-left: 1.25rem; }
+.tutor-md ul { list-style: disc; }
+.tutor-md ol { list-style: decimal; }
+.tutor-md li + li { margin-top: 0.3rem; }
+.tutor-md h1, .tutor-md h2, .tutor-md h3, .tutor-md h4 { font-weight: 800; font-size: 0.95rem; margin-top: 1rem; }
+.tutor-md code { border-radius: 0.375rem; padding: 0.05rem 0.35rem; font-size: 0.85em; background: rgb(var(--color-border-subtle) / 0.5); }
+.tutor-md blockquote { border-left: 3px solid rgb(var(--color-border-subtle)); padding-left: 0.75rem; opacity: 0.85; }
+.tutor-md table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 0.85rem; }
+.tutor-md th, .tutor-md td { border: 1px solid rgb(var(--color-border-subtle)); padding: 0.4rem 0.65rem; text-align: left; vertical-align: top; }
+.tutor-md th { font-weight: 800; background: rgb(var(--color-border-subtle) / 0.35); }
+
+/* Assistant chat: streaming caret, planning bar, typing dots. */
+.assistant-md { overflow-wrap: anywhere; }
+.assistant-md > :first-child { margin-top: 0; }
+.assistant-md pre { overflow-x: auto; border-radius: 0.75rem; padding: 0.75rem 1rem; background: rgb(var(--color-border-subtle) / 0.35); font-size: 0.85rem; }
+.assistant-md pre code { background: transparent; padding: 0; }
+.assistant-md h1, .assistant-md h2, .assistant-md h3, .assistant-md h4 { font-size: 1rem; }
+.assistant-streaming > :last-child::after {
+  content: ''; display: inline-block; width: 0.5rem; height: 1em; margin-left: 0.15rem; vertical-align: -0.15em;
+  border-radius: 2px; background: currentColor; opacity: 0.7; animation: assistant-caret 1s steps(2, start) infinite;
+}
+@keyframes assistant-caret { to { visibility: hidden; } }
+.assistant-progress-bar { animation: assistant-slide 1.4s ease-in-out infinite; }
+@keyframes assistant-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+.assistant-dots { display: inline-flex; gap: 3px; }
+.assistant-dots i { width: 5px; height: 5px; border-radius: 9999px; background: currentColor; animation: assistant-dot 1.2s ease-in-out infinite; }
+.assistant-dots i:nth-child(2) { animation-delay: 0.15s; }
+.assistant-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes assistant-dot { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .assistant-streaming > :last-child::after { animation: none; }
+  .assistant-progress-bar { animation: none; width: 100%; opacity: 0.6; }
+  .assistant-dots i { animation: none; opacity: 0.6; }
+}
+.assistant-md th, .assistant-md td { overflow-wrap: normal; min-width: 4.5rem; }

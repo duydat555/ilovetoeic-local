@@ -37,6 +37,7 @@ import { BoneyardSkeleton } from '../../components/common/BoneyardSkeleton';
 import { PracticeActivityPanel } from '../../components/dashboard/PracticeActivityPanel';
 import { WeeklyStudyTimeCard } from '../../components/dashboard/WeeklyStudyTimeCard';
 import { SkillsRadarCard } from '../../components/dashboard/SkillsRadarCard';
+import { AiReviewCard } from '../../components/dashboard/AiReviewCard';
 import { PredictionCard } from '../../components/dashboard/PredictionCard';
 import { CommunityChatWidget } from '../../components/dashboard/CommunityChatWidget';
 import { getBestToeicGoalScore, isToeicGoalAttempt } from '../../utils/toeicGoal';
@@ -667,6 +668,7 @@ export const DashboardLivePage: React.FC = () => {
 
         <div className="space-y-6">
           <PredictionCard />
+          <AiReviewCard />
           <SkillsRadarCard />
         </div>
       </section>

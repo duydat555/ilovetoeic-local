@@ -30,3 +30,6 @@ GEMINI.md
 scratch/
 server/*passages*.json
 
+
+# Files uploaded through the admin Content Studio
+server/static/media/

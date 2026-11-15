@@ -47,6 +47,12 @@ const InterleavedPreviewPage = lazy(() => import('./pages/InterleavedPreviewPage
 import { BoneyardSkeleton } from './components/common/BoneyardSkeleton';
 const ArenaPage = lazy(() => import('./pages/Arena/ArenaPage'));
 const VoiceModePage = lazy(() => import('./pages/Voice/VoiceModePage'));
+const StudioPage = lazy(() => import('./pages/Admin/StudioPage'));
+const StudioEditorPage = lazy(() => import('./pages/Admin/StudioEditorPage'));
+const AiPracticePage = lazy(() => import('./pages/AiPractice/AiPracticePage'));
+const FlashcardsPage = lazy(() => import('./pages/Learning/FlashcardsPage'));
+const AssistantPage = lazy(() => import('./pages/Assistant/AssistantPage'));
+const SchedulePage = lazy(() => import('./pages/Schedule/SchedulePage'));
 
 const StudentPracticeRedirect: React.FC = () => {
   const { studentId = '' } = useParams();
@@ -86,6 +92,11 @@ export const App: React.FC = () => {
               <Route path="/dashboard" element={<DashboardLivePage />} />
               <Route element={<FeatureRouteGuard feature="arena" />}><Route path="/arena" element={<ArenaPage />} /></Route>
               <Route element={<FeatureRouteGuard feature="ai_voice" />}><Route path="/voice" element={<VoiceModePage />} /></Route>
+              <Route element={<FeatureRouteGuard feature="ai_voice" />}><Route path="/ai-practice" element={<AiPracticePage />} /></Route>
+              <Route element={<FeatureRouteGuard feature="ai_voice" />}><Route path="/ai-flashcards" element={<FlashcardsPage />} /></Route>
+              <Route element={<FeatureRouteGuard feature="ai_voice" />}><Route path="/assistant" element={<AssistantPage />} /></Route>
+              <Route path="/grammar-tutor" element={<Navigate to="/assistant" replace />} />
+              <Route element={<FeatureRouteGuard feature="ai_voice" />}><Route path="/schedule" element={<SchedulePage />} /></Route>
               <Route element={<FeatureRouteGuard feature="mock_test" />}>
                 <Route path="/practice-by-level" element={<PracticeByLevelPage />} />
                 <Route path="/practice/runner/:partId" element={<PracticeRunnerPage />} />
@@ -126,6 +137,8 @@ export const App: React.FC = () => {
                 <Route path="/admin/feedback" element={<AdminFeatureRoute route="/admin/feedback"><AdminFeedbackPage /></AdminFeatureRoute>} />
                 <Route path="/admin/announcements" element={<AdminFeatureRoute route="/admin/announcements"><AdminAnnouncementsPage /></AdminFeatureRoute>} />
                 <Route path="/admin/features" element={<FeatureManagementPage />} />
+                <Route path="/admin/studio" element={<StudioPage />} />
+                <Route path="/admin/studio/:projectId" element={<StudioEditorPage />} />
               </Route>
             </Route>
 

@@ -15,6 +15,10 @@ class FakeLLM(LLMBackend):
         self.delay = delay
         self.summary = summary or {"mistakes": [], "new_words": [], "tip": ""}
         self.calls: List[List[Message]] = []
+        self.primed: List[List[Message]] = []
+
+    async def prime(self, messages: List[Message]) -> None:
+        self.primed.append(messages)
 
     async def stream(self, messages: List[Message], **options) -> AsyncIterator[str]:
         self.calls.append(messages)
@@ -27,19 +31,46 @@ class FakeLLM(LLMBackend):
     async def complete(self, messages: List[Message], json_schema: Optional[dict] = None, **options) -> str:
         return json.dumps(self.summary)
 
+    async def embed(self, texts: List[str]) -> List[List[float]]:
+        """Bag-of-words hashing: texts that share words get similar vectors, which is enough to test search."""
+        import hashlib
+        out = []
+        for text in texts:
+            vec = [0.0] * 64
+            for word in text.lower().split():
+                vec[int(hashlib.md5(word.encode()).hexdigest(), 16) % 64] += 1.0
+            out.append(vec)
+        return out
+
 
 class FakeSTT(STTBackend):
-    def __init__(self, text: str | Callable[[bytes], str] = "Hello", language: str = "en", delay: float = 0.0):
+    async def transcribe_words(self, pcm16: bytes, language: Optional[str] = None) -> dict:
+        """Evenly spaced words over the audio: enough for tests of everything built on top."""
+        words = str(self.text if isinstance(self.text, str) else "hello world").split()
+        seconds = max(len(pcm16) / 32000, 0.1)
+        step = seconds / max(len(words), 1)
+        return {"language": self.language, "words": [
+            {"word": " " + w, "start": i * step, "end": (i + 1) * step - 0.05} for i, w in enumerate(words)]}
+
+    def __init__(self, text: str | Callable[[bytes], str] = "Hello", language: str = "en", delay: float = 0.0,
+                 uncertain: Optional[List[tuple]] = None):
         self.text, self.language, self.delay = text, language, delay
+        self.uncertain = uncertain or []
         self.calls: List[int] = []
+        self.word_confidence_requests: List[bool] = []
+        self.languages: List[Optional[str]] = []
 
     async def transcribe(self, pcm16: bytes, sample_rate: int = INPUT_SAMPLE_RATE,
-                         language: Optional[str] = None) -> STTResult:
+                         language: Optional[str] = None, word_confidence: bool = False) -> STTResult:
         self.calls.append(len(pcm16))
+        self.word_confidence_requests.append(word_confidence)
+        self.languages.append(language)
         if self.delay:
             await asyncio.sleep(self.delay)
         text = self.text(pcm16) if callable(self.text) else self.text
-        return STTResult(text=text, language=self.language, duration=len(pcm16) / (sample_rate * 2))
+        return STTResult(text=text, language=self.language, duration=len(pcm16) / (sample_rate * 2),
+                         uncertain_words=list(self.uncertain) if word_confidence else [],
+                         clarity=0.4 if word_confidence and self.uncertain else None)
 
 
 class FakeTTS(TTSBackend):

@@ -14,15 +14,24 @@ const minutes = (seconds: number) => (seconds >= 60 ? `${Math.floor(seconds / 60
 
 export const VoiceSummary: React.FC<VoiceSummaryProps> = ({ summary, onAgain, onHistory, onExit }) => {
   const clean = summary.mistakes.length === 0;
+  const heading = !summary.available
+    ? 'Chưa tổng kết được lần này'
+    : clean ? 'Bạn nói rất tốt hôm nay' : 'Cùng xem lại vài điểm nhỏ nhé';
   return (
     <div className="mx-auto w-full max-w-xl space-y-8 px-5 pb-10 pt-4 text-[var(--vo-text)]">
       <header className="space-y-2">
         <p className="text-sm font-semibold text-[var(--vo-muted)]">Kết thúc cuộc trò chuyện</p>
         <h1 className="text-balance text-3xl font-bold leading-tight">
-          {clean ? 'Bạn nói rất tốt hôm nay' : 'Cùng xem lại vài điểm nhỏ nhé'}
+          {heading}
         </h1>
         <p className="text-[15px] text-[var(--vo-muted)]">{minutes(summary.durationSeconds)} · {summary.turns} lượt nói</p>
       </header>
+
+      {!summary.available && (
+        <p className="rounded-2xl border border-[var(--vo-line)] bg-[var(--vo-surface)] p-5 text-[15px] leading-relaxed">
+          Trợ lý chưa kịp nhận xét lần này, nhưng cuộc trò chuyện vẫn được lưu để bạn xem lại.
+        </p>
+      )}
 
       {summary.tip && (
         <p className="rounded-2xl border border-[var(--vo-line)] bg-[var(--vo-surface)] p-5 text-[15px] leading-relaxed">{summary.tip}</p>

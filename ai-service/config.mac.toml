@@ -8,19 +8,30 @@ port = 8100
 backend = "ollama"
 base_url = "http://127.0.0.1:11434"
 model = "qwen3:14b"
+embed_model = "bge-m3"   # semantic search for the grammar tutor
 keep_alive = -1           # keep the model resident in RAM
-num_ctx = 4096
+# The chat assistant needs more context (profile + history + grammar passages). Do not vary it per
+# request: Ollama reloads the model whenever num_ctx changes.
+num_ctx = 8192
 temperature = 0.6
 
 [stt]
-backend = "fake"          # real backend (mlx-whisper large-v3-turbo) is added in the next step
-model = "large-v3-turbo"
+backend = "mlx-whisper"
+model = "mlx-community/whisper-large-v3-turbo"
 
 [tts.en]
-backend = "fake"          # real backend (Kokoro-82M) is added in the next step
+backend = "kokoro-onnx"
+model_path = "models/kokoro-v1.0.onnx"
+voices_path = "models/voices-v1.0.bin"
+voice = "am_michael"          # male by default; the learner can pick another in settings
 
 [tts.vi]
-backend = "fake"          # real backend (Piper / VieNeu-TTS) is added in the next step
+backend = "vieneu"                  # natural Vietnamese voices; "piper" below is the lightweight alternative
+model_dir = "models/vieneu"
+codec_dir = "models/moss-codec"
+voice = "Hải Đăng"                   # male by default; the learner can pick another in settings
+# backend = "piper"
+# model_path = "models/vi_VN-vais1000-medium.onnx"
 
 [vad]
 backend = "energy"
@@ -31,3 +42,11 @@ min_speech_ms = 160
 [voice]
 max_history_chars = 8000
 max_session_seconds = 900
+
+[pronunciation]
+# wav2vec2 phoneme recognizer for pronunciation scoring (scripts/download_models.py). Remove the section to turn it off.
+model_dir = "models/wav2vec2-phoneme"
+
+[tutor]
+# Voice Mode asks the website for grammar explanations when the learner asks a grammar question.
+backend_url = "http://127.0.0.1:8000"

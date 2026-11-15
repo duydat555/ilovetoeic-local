@@ -14,6 +14,9 @@ Chi tiết theo từng mảng được tách trong `docs/agents/`. Dựa vào lo
 | Luyện theo Levels, phân loại độ khó, ngân hàng câu sai | `docs/agents/practice-by-level/README.md` |
 | Dashboard tiến độ, XP/Streak, Phân tích AI & BXH | `docs/agents/progress-gamification/README.md` |
 | AI chạy local, Voice Mode, ai-service (Mac/laptop), relay WebSocket | `docs/agents/local-ai.md` |
+| Chạy local bằng Docker (MySQL/Redis/backend/frontend), import dump DB trên Mac | `docs/agents/local-docker.md` |
+| Xưởng nội dung AI của admin: tải audio/video, phụ đề tự động, timeline, Word, soạn câu hỏi | `docs/agents/content-studio.md` |
+| Thời khóa biểu, kế hoạch học, nhắc học, xuất .ics | `docs/agents/study-schedule.md` |
 
 ## Production safety (áp dụng chung, luôn đọc trước khi sửa gì)
 

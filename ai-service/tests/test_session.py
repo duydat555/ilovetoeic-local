@@ -182,6 +182,139 @@ class VoiceSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(s["new_words"][0]["word"], "invoice")
         self.assertTrue(h.session.ended)
 
+    async def test_failed_summary_is_reported_as_unavailable_not_as_a_perfect_session(self):
+        class SlowSummary(FakeLLM):
+            async def complete(self, messages, json_schema=None, **options):
+                raise RuntimeError("model busy")
+
+        h = Harness(llm=SlowSummary("Nice. Tell me more."))
+        await h.start()
+        for _ in range(2):
+            await h.say()
+            await h.settle()
+        await h.session.handle_json({"type": "end"})
+        s = [e for e in h.events if e["type"] == "summary"][0]
+        self.assertIs(s["summary_available"], False)
+        self.assertEqual((s["mistakes"], s["new_words"], s["tip"]), ([], [], ""))
+        self.assertEqual(s["turns"], 2, "the conversation itself is still reported")
+
+    async def test_short_conversation_needs_no_review_and_is_not_flagged_as_failed(self):
+        h = Harness()
+        await h.start()
+        await h.say()
+        await h.settle()
+        await h.session.handle_json({"type": "end"})
+        s = [e for e in h.events if e["type"] == "summary"][0]
+        self.assertIs(s["summary_available"], True)
+
+    # ------------------------------------------------------------------ pronunciation coaching
+    async def test_english_practice_modes_listen_for_english_and_measure_word_confidence(self):
+        for mode, want_lang, want_conf in (("speaking", "en", True), ("roleplay", "en", True), ("examiner", "en", True),
+                                           ("assistant", None, False)):
+            h = Harness(stt=FakeSTT("hello there"))
+            await h.start(mode=mode)
+            await h.say()
+            await h.settle()
+            self.assertEqual((h.stt.languages, h.stt.word_confidence_requests), ([want_lang], [want_conf]), mode)
+
+    async def test_explicit_settings_override_the_mode_defaults(self):
+        h = Harness(stt=FakeSTT("hi"))
+        await h.start(mode="assistant", stt_language="vi", pronunciation_feedback=True)
+        await h.say()
+        await h.settle()
+        self.assertEqual((h.stt.languages, h.stt.word_confidence_requests), (["vi"], [True]))
+
+    async def test_unclear_words_reach_the_model_for_that_turn_only_and_never_pollute_history(self):
+        h = Harness(stt=FakeSTT("We check the English", uncertain=[("check", 0.15), ("English", 0.03)]))
+        await h.start(mode="speaking", persona="hot_tempered")
+        await h.say()
+        await h.settle()
+        sent = h.llm.calls[0][-1]
+        self.assertEqual(sent["role"], "user")
+        self.assertTrue(sent["content"].startswith("We check the English"))
+        self.assertIn("'check' (0.15)", sent["content"])
+        self.assertIn("never read it out", sent["content"])
+        self.assertEqual(h.session.history[0], {"role": "user", "content": "We check the English"},
+                         "stored history and the transcript shown to the learner stay clean")
+        heard = [e for e in h.events if e["type"] == "transcript"][0]["text"]
+        self.assertNotIn("Pronunciation", heard)
+
+    async def test_only_the_hot_tempered_persona_is_told_to_scold(self):
+        for persona, expect in (("hot_tempered", True), ("friendly", False), ("strict", False)):
+            h = Harness(stt=FakeSTT("We check", uncertain=[("check", 0.1)]))
+            await h.start(mode="speaking", persona=persona)
+            await h.say()
+            await h.settle()
+            self.assertEqual("scolding line" in h.llm.calls[0][-1]["content"], expect, persona)
+
+    async def test_no_hint_when_the_recognizer_was_sure_or_the_learner_spoke_vietnamese(self):
+        clear = Harness(stt=FakeSTT("I would like a room"))
+        await clear.start(mode="speaking")
+        await clear.say()
+        await clear.settle()
+        self.assertEqual(clear.llm.calls[0][-1]["content"], "I would like a room")
+
+        vi = Harness(stt=FakeSTT("Từ này nghĩa là gì", language="vi", uncertain=[("nghĩa", 0.2)]))
+        await vi.start(mode="speaking")
+        await vi.say()
+        await vi.settle()
+        self.assertNotIn("Private pronunciation note", vi.llm.calls[0][-1]["content"])
+
+    async def test_system_prompt_never_mentions_pronunciation_coaching(self):
+        h = Harness(stt=FakeSTT("hello"))
+        await h.start(mode="speaking", persona="strict")
+        await h.say()
+        await h.settle()
+        system = h.llm.calls[0][0]["content"]
+        self.assertNotIn("ronunciation check", system, "priming the model made it talk about pronunciation unprompted")
+        self.assertNotIn("PRONUNCIATION", system)
+
+    async def test_prompt_prefix_is_primed_when_the_session_starts(self):
+        h = Harness()
+        await h.start(mode="speaking", persona="friendly")
+        await asyncio.sleep(0.02)
+        self.assertEqual(len(h.llm.primed), 1)
+        self.assertEqual(h.llm.primed[0][0]["role"], "system")
+        self.assertIn("speaking partner", h.llm.primed[0][0]["content"])
+
+    # ------------------------------------------------------------------ Chinese must never surface
+    async def test_a_chinese_transcript_is_treated_as_noise(self):
+        h = Harness(stt=FakeSTT("好吧"))
+        await h.start(mode="assistant")
+        await h.say()
+        await h.settle()
+        self.assertNotIn("transcript", h.types())
+        self.assertEqual(h.llm.calls, [])
+        self.assertEqual(h.session.history, [])
+        self.assertEqual(h.session.state, "listening")
+
+    async def test_chinese_inside_the_assistant_reply_is_removed_everywhere(self):
+        h = Harness(llm=FakeLLM("Sure 当然 thing. 我们开始 Let us start."), stt=FakeSTT("Hi"))
+        await h.start()
+        await h.say()
+        await h.settle()
+        shown = " ".join(e["text"] for e in h.events if e["type"] == "assistant_delta")
+        spoken = " ".join(t[0] for t in h.tts.synthesized)
+        saved = h.session.history[-1]["content"]
+        for where in (shown, spoken, saved):
+            self.assertNotRegex(where, r"[\u4e00-\u9fff]")
+        self.assertIn("Sure", shown)
+        self.assertIn("Let us start", shown)
+
+    async def test_chinese_in_the_end_of_session_review_is_scrubbed(self):
+        summary = {"mistakes": [{"original": "I go", "better": "I went", "note": "Thì quá khứ 过去式"}],
+                   "new_words": [{"word": "invoice", "meaning_vi": "hóa đơn 发票"}], "tip": "Tốt lắm 加油"}
+        h = Harness(llm=FakeLLM("Nice. Tell me more.", summary=summary))
+        await h.start()
+        for _ in range(2):
+            await h.say()
+            await h.settle()
+        await h.session.handle_json({"type": "end"})
+        s = [e for e in h.events if e["type"] == "summary"][0]
+        self.assertEqual(s["mistakes"][0]["note"], "Thì quá khứ")
+        self.assertEqual(s["new_words"][0]["meaning_vi"], "hóa đơn")
+        self.assertEqual(s["tip"], "Tốt lắm")
+
     async def test_session_time_limit(self):
         h = Harness(max_session_seconds=0)
         await h.start()

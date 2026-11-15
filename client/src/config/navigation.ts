@@ -1,4 +1,9 @@
 import {
+  AudioLines,
+  Bot,
+  CalendarDays,
+  Layers,
+  Clapperboard,
   BellRing,
   ClipboardCheck,
   GraduationCap,
@@ -44,6 +49,7 @@ export const NAV_TRANSLATION_KEYS: Record<string, string> = {
   '/admin/feedback': 'nav.adminFeedback',
   '/admin/announcements': 'nav.adminAnnouncements',
   '/admin/features': 'nav.adminFeatures',
+  '/admin/studio': 'nav.adminStudio',
 };
 
 export const studentNavItems: NavigationItem[] = [
@@ -56,6 +62,10 @@ export const studentNavItems: NavigationItem[] = [
   { path: '/ranking', label: 'Bảng xếp hạng', icon: Trophy, featureKey: 'ranking' },
   { path: '/arena', label: 'Thách đấu', icon: Swords, featureKey: 'arena' },
   { path: '/voice', label: 'Trò chuyện với AI', icon: Mic, featureKey: 'ai_voice' },
+  { path: '/ai-practice', label: 'Luyện nói & viết AI', icon: AudioLines, featureKey: 'ai_voice' },
+  { path: '/ai-flashcards', label: 'Thẻ ôn câu sai', icon: Layers, featureKey: 'ai_voice' },
+  { path: '/assistant', label: 'Trợ lý tiếng Anh', icon: Bot, featureKey: 'ai_voice' },
+  { path: '/schedule', label: 'Thời khóa biểu', icon: CalendarDays, featureKey: 'ai_voice' },
   { path: '/feedback', label: 'Góp ý & Phản hồi', icon: MessageSquarePlus, featureKey: 'feedback' },
   { path: '/profile', label: 'Hồ sơ cá nhân', icon: UserRound, featureKey: 'profile' },
   { path: '/settings', label: 'Cài đặt', icon: Settings, featureKey: 'settings' },
@@ -67,6 +77,7 @@ export const adminNavItems: NavigationItem[] = [
   { path: '/admin/feedback', label: 'Quản lý Góp ý', icon: MessageSquare },
   { path: '/admin/announcements', label: 'Quản lý thông báo', icon: BellRing },
   { path: '/admin/features', label: 'Quản lý tính năng', icon: Wrench },
+  { path: '/admin/studio', label: 'Xưởng nội dung AI', icon: Clapperboard },
   { path: '/voice', label: 'Trò chuyện với AI', icon: Mic },
   { path: '/settings', label: 'Cài đặt', icon: Settings },
 ];

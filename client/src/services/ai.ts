@@ -1,7 +1,7 @@
 import { API_BASE_URL, authFetch, sessionService } from './backend';
 
 export type VoiceMode = 'assistant' | 'speaking' | 'roleplay' | 'examiner';
-export type VoicePersona = 'friendly' | 'strict' | 'humorous' | 'colleague';
+export type VoicePersona = 'friendly' | 'strict' | 'humorous' | 'colleague' | 'hot_tempered';
 export type VoiceCorrection = 'instant' | 'summary';
 
 export interface VoiceSettings {
@@ -11,6 +11,8 @@ export interface VoiceSettings {
   speed: number;
   voices: { en?: string; vi?: string };
   captions: boolean;
+  /** Point out unclear words and teach them. Left out = on for the English-practice modes only. */
+  pronunciation_feedback?: boolean;
   scenario?: string;
 }
 
@@ -75,6 +77,97 @@ export interface ConversationDetail extends ConversationListItem {
   messages: Array<{ role: 'user' | 'assistant'; content: string }>;
 }
 
+export interface AiExplanation {
+  explanation: string;
+  why_wrong?: string[];
+  tip?: string;
+  cached: boolean;
+}
+
+export interface AiTranslation {
+  translation: string;
+  note?: string;
+  cached: boolean;
+}
+
+export interface AiReview {
+  summary: string;
+  strengths?: string[];
+  weaknesses?: string[];
+  plan?: string[];
+  cached: boolean;
+  stats: { active_days: number; window_days: number };
+}
+
+export interface PracticePrompt {
+  id: string;
+  skill: 'speaking' | 'writing';
+  kind: 'read_aloud' | 'respond' | 'opinion' | 'email' | 'essay';
+  title: string;
+  text: string;
+  seconds?: number;
+  minutes?: number;
+}
+
+export interface PhonemeDetail { expected: string; heard: string | null; ok: boolean }
+export interface WordScore { word: string; score: number; tip: string; phonemes: PhonemeDetail[] }
+export interface PronunciationResult {
+  score: number;
+  duration: number;
+  heard: string;
+  words: WordScore[];
+  attempt_id?: string;
+}
+
+export interface Correction { original: string; better: string; note?: string }
+export interface Rubric {
+  content: number;
+  grammar: number;
+  vocabulary: number;
+  fluency?: number;
+  organization?: number;
+  summary: string;
+  corrections?: Correction[];
+  tip?: string;
+  improved?: string;
+}
+
+export interface SpeakingResult {
+  overall: number;
+  transcript: string;
+  seconds: number;
+  words_per_minute: number;
+  completeness?: number;
+  pronunciation?: PronunciationResult;
+  rubric?: Rubric;
+  attempt_id: string;
+}
+
+export interface WritingResult { overall: number; words: number; rubric: Rubric; attempt_id: string }
+
+export interface PracticeAttempt {
+  id: string;
+  kind: 'pronunciation' | 'speaking' | 'writing';
+  task: string;
+  promptId: string;
+  overall: number;
+  createdAt: string;
+}
+
+export interface PracticeAttemptDetail {
+  id: string;
+  kind: PracticeAttempt['kind'];
+  task: string;
+  promptText: string;
+  response: string;
+  overall: number;
+  result: { rubric?: Rubric; pronunciation?: PronunciationResult; words?: WordScore[] } & Record<string, unknown>;
+  createdAt: string;
+}
+
+const sendAudio = <T,>(path: string, pcm: ArrayBuffer) =>
+  authFetch<T>(path, { method: 'POST', body: pcm, headers: { 'Content-Type': 'application/octet-stream' } });
+
 /** Voice goes through the same backend as everything else; only the scheme differs. */
 export const getVoiceSocketUrl = () => {
   const base = API_BASE_URL.replace(/^http/, 'ws');
@@ -97,6 +190,46 @@ export const aiService = {
   async getConversation(id: string): Promise<ConversationDetail> {
     const res = await authFetch<{ data: ConversationDetail }>(`/ai/conversations/${encodeURIComponent(id)}`);
     return res.data;
+  },
+
+  async explain(questionId: string, selected: string): Promise<AiExplanation> {
+    return authFetch<AiExplanation>('/ai/explain', {
+      method: 'POST',
+      body: JSON.stringify({ question_id: questionId, selected }),
+    });
+  },
+
+  async translate(text: string, options: { context?: string; target?: 'vi' | 'en' } = {}): Promise<AiTranslation> {
+    return authFetch<AiTranslation>('/ai/translate', { method: 'POST', body: JSON.stringify({ text, ...options }) });
+  },
+
+  async review(): Promise<AiReview> {
+    return authFetch<AiReview>('/ai/review', { method: 'POST' });
+  },
+
+  async practicePrompts(): Promise<PracticePrompt[]> {
+    return (await authFetch<{ prompts: PracticePrompt[] }>('/ai/practice/prompts')).prompts;
+  },
+
+  scorePronunciation(text: string, pcm: ArrayBuffer): Promise<PronunciationResult> {
+    return sendAudio(`/ai/practice/pronunciation?text=${encodeURIComponent(text)}`, pcm);
+  },
+
+  submitSpeaking(promptId: string, pcm: ArrayBuffer): Promise<SpeakingResult> {
+    return sendAudio(`/ai/practice/speaking?prompt_id=${encodeURIComponent(promptId)}`, pcm);
+  },
+
+  submitWriting(promptId: string, text: string): Promise<WritingResult> {
+    return authFetch<WritingResult>('/ai/practice/writing', { method: 'POST', body: JSON.stringify({ prompt_id: promptId, text }) });
+  },
+
+  async practiceAttempts(kind?: PracticeAttempt['kind']): Promise<PracticeAttempt[]> {
+    const query = kind ? `?kind=${kind}` : '';
+    return (await authFetch<{ attempts: PracticeAttempt[] }>(`/ai/practice/attempts${query}`)).attempts;
+  },
+
+  practiceAttempt(id: string): Promise<PracticeAttemptDetail> {
+    return authFetch<PracticeAttemptDetail>(`/ai/practice/attempts/${encodeURIComponent(id)}`);
   },
 
   async deleteConversation(id: string): Promise<void> {

@@ -2,13 +2,21 @@
 from __future__ import annotations
 
 import asyncio
+import json as jsonlib
 import time
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import AsyncIterator, Dict, List, Optional
 
 import httpx
 
 from app import config
+
+
+class AiTaskError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status, self.message = status, message
 
 
 @dataclass(frozen=True)
@@ -92,6 +100,108 @@ class AiRouter:
             if (await self.health(endpoint)).ok:
                 return endpoint
         return None
+
+    async def post_task(self, task: str, payload: dict, timeout: float = 60.0) -> dict:
+        """Run a one-shot text task (translate, explain, grade...) on the first healthy ai-service."""
+        return await self.request(f"/text/{task}", json=payload, timeout=timeout)
+
+    async def post_audio(self, path: str, pcm: bytes, params: Optional[dict] = None, timeout: float = 60.0) -> dict:
+        """Send raw 16 kHz mono PCM16 to an ai-service audio endpoint (pronunciation score, transcription)."""
+        return await self.request(path, content=pcm, params=params, timeout=timeout)
+
+    async def request(self, path: str, *, json: Optional[dict] = None, content: Optional[bytes] = None,
+                      params: Optional[dict] = None, timeout: float = 60.0) -> dict:
+        """POST to the first healthy ai-service; fall over to the next one on a connection error.
+
+        Raises AiTaskError(status, message): 503 when nothing is reachable, 422 when the service rejects the input
+        or the model could not answer.
+        """
+        last_error = "Máy chủ AI chưa sẵn sàng."
+        tried: Optional[str] = None
+        for _ in range(len(self.endpoints) or 1):
+            endpoint = await self.pick(exclude=tried)
+            if endpoint is None:
+                break
+            kwargs = {"json": json, "content": content, "params": params, "headers": self.headers()}
+            try:
+                if self._client is not None:
+                    resp = await self._client.post(f"{endpoint.url}{path}", timeout=timeout, **kwargs)
+                else:
+                    async with httpx.AsyncClient(timeout=timeout) as client:
+                        resp = await client.post(f"{endpoint.url}{path}", **kwargs)
+            except (httpx.TransportError, httpx.TimeoutException):
+                self.mark_down(endpoint)
+                tried = endpoint.key
+                last_error = f"Máy chủ AI ({endpoint.label}) không phản hồi."
+                continue
+            if resp.status_code == 200:
+                return resp.json()
+            if resp.status_code in (400, 404, 413, 422):
+                raise AiTaskError(422, "AI chưa xử lý được yêu cầu này, hãy thử lại.")
+            if resp.status_code == 503:        # this server is up but lacks the feature; another may have it
+                tried = endpoint.key
+                last_error = f"Máy chủ AI ({endpoint.label}) chưa hỗ trợ tính năng này."
+                continue
+            self.mark_down(endpoint)
+            tried = endpoint.key
+            last_error = f"Máy chủ AI ({endpoint.label}) đang lỗi."
+        raise AiTaskError(503, last_error)
+
+    async def stream(self, path: str, json: dict, timeout: float = 180.0) -> AsyncIterator[dict]:
+        """POST to an ai-service endpoint that answers with NDJSON and yield each parsed line.
+
+        Fails over to the next server on a connection error or a 5xx *before* the first line arrives. After that an
+        interruption is yielded as {"error": ...} (the answer is half written, so it cannot be redone elsewhere).
+        Closing the generator (or cancelling the task) closes the upstream connection.
+        Raises AiTaskError(503) when no server can be reached, 422 when the service rejects the input.
+        """
+        last_error = "Máy chủ AI chưa sẵn sàng."
+        tried: Optional[str] = None
+        for _ in range(len(self.endpoints) or 1):
+            endpoint = await self.pick(exclude=tried)
+            if endpoint is None:
+                break
+            tried = endpoint.key
+            got_line = False
+            try:
+                async with AsyncExitStack() as stack:
+                    client = self._client or await stack.enter_async_context(httpx.AsyncClient(timeout=timeout))
+                    resp = await stack.enter_async_context(client.stream(
+                        "POST", f"{endpoint.url}{path}", json=json, headers=self.headers(), timeout=timeout))
+                    if resp.status_code != 200:
+                        if resp.status_code in (400, 404, 413, 422):
+                            raise AiTaskError(422, "AI chưa xử lý được yêu cầu này, hãy thử lại.")
+                        if resp.status_code == 503:
+                            last_error = f"Máy chủ AI ({endpoint.label}) chưa hỗ trợ tính năng này."
+                        else:
+                            self.mark_down(endpoint)
+                            last_error = f"Máy chủ AI ({endpoint.label}) đang lỗi."
+                        continue
+                    async for line in resp.aiter_lines():
+                        if not line.strip():
+                            continue
+                        try:
+                            event = jsonlib.loads(line)
+                        except ValueError:
+                            continue
+                        if not isinstance(event, dict):
+                            continue
+                        got_line = True
+                        yield event
+                        if event.get("done") or "error" in event:
+                            return
+                    if got_line:   # closed without "done": the server went away mid-answer
+                        yield {"error": "Máy chủ AI bị ngắt giữa chừng."}
+                        return
+                    self.mark_down(endpoint)
+                    last_error = f"Máy chủ AI ({endpoint.label}) không phản hồi."
+            except (httpx.TransportError, httpx.TimeoutException):
+                self.mark_down(endpoint)
+                if got_line:
+                    yield {"error": "Máy chủ AI bị ngắt giữa chừng."}
+                    return
+                last_error = f"Máy chủ AI ({endpoint.label}) không phản hồi."
+        raise AiTaskError(503, last_error)
 
     async def status(self) -> dict:
         probes = await asyncio.gather(*(self.health(e) for e in self._candidates()))

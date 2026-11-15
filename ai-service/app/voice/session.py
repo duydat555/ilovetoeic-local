@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import struct
 import time
@@ -32,8 +33,10 @@ from ..backends.base import (
     VADBackend,
 )
 from .chunker import SentenceChunker
-from .lang import detect_lang
-from .prompts import SUMMARY_INSTRUCTION, SUMMARY_SCHEMA, build_system_prompt
+from .lang import detect_lang, has_cjk, strip_cjk
+from .prompts import SUMMARY_INSTRUCTION, SUMMARY_SCHEMA, build_system_prompt, pronunciation_hint
+
+log = logging.getLogger(__name__)
 
 SendJson = Callable[[dict], Awaitable[None]]
 SendBytes = Callable[[bytes], Awaitable[None]]
@@ -42,12 +45,24 @@ BYTES_PER_SECOND = INPUT_SAMPLE_RATE * 2
 PREROLL_BYTES = int(0.35 * BYTES_PER_SECOND)
 MAX_UTTERANCE_BYTES = 30 * BYTES_PER_SECOND
 MIN_UTTERANCE_SECONDS = 0.30
+SUMMARY_TIMEOUT_SECONDS = 75
 
 # Whisper tends to invent these on silence or noise.
 _HALLUCINATIONS = {
     "you", "thank you", "thanks", "thanks for watching", "thank you for watching", "bye", "okay",
     "cảm ơn các bạn đã theo dõi", "hẹn gặp lại các bạn trong những video tiếp theo",
 }
+
+
+def _scrub(value):
+    """Remove CJK characters from every string in a parsed JSON value."""
+    if isinstance(value, str):
+        return strip_cjk(value).strip()
+    if isinstance(value, list):
+        return [_scrub(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _scrub(item) for key, item in value.items()}
+    return value
 
 
 def _norm(text: str) -> str:
@@ -57,11 +72,12 @@ def _norm(text: str) -> str:
 class VoiceSession:
     def __init__(self, llm: LLMBackend, stt: STTBackend, tts: TTSBackend, vad: VADBackend,
                  send_json: SendJson, send_bytes: SendBytes,
-                 max_history_chars: int = 6000, max_session_seconds: int = 900):
+                 max_history_chars: int = 6000, max_session_seconds: int = 900, tutor=None):
         self.llm, self.stt, self.tts, self.vad = llm, stt, tts, vad
         self._send_json, self._send_bytes = send_json, send_bytes
         self.max_history_chars = max_history_chars
         self.max_session_seconds = max_session_seconds
+        self.tutor = tutor
 
         self.state = "idle"
         self.started = False
@@ -85,6 +101,21 @@ class VoiceSession:
         if value != self.state:
             self.state = value
             await self._send_json({"type": "state", "value": value})
+
+    def _pronunciation_feedback(self) -> bool:
+        """Coach pronunciation by default in the modes where the learner practises speaking English."""
+        explicit = self.settings.get("pronunciation_feedback")
+        if isinstance(explicit, bool):
+            return explicit
+        return self.settings.get("mode", "assistant") in ("speaking", "roleplay", "examiner")
+
+    def _stt_language(self) -> Optional[str]:
+        """English-practice modes listen for English. Left to guess, Whisper hears an accented learner as
+        Vietnamese, and then there is nothing to coach."""
+        explicit = self.settings.get("stt_language")
+        if explicit:
+            return explicit
+        return "en" if self.settings.get("mode", "assistant") in ("speaking", "roleplay", "examiner") else None
 
     def _system_prompt(self) -> str:
         s = self.settings
@@ -176,7 +207,15 @@ class VoiceSession:
                 self.history.append({"role": item["role"], "content": item["content"][:2000]})
         self.started = True
         self._started_at = time.monotonic()
+        # Pre-load the system prompt into the model's cache so the learner's first turn is not the slow one.
+        asyncio.create_task(self._prime_prompt())
         await self._set_state("listening")
+
+    async def _prime_prompt(self) -> None:
+        try:
+            await self.llm.prime([{"role": "system", "content": self._system_prompt()}])
+        except Exception:
+            pass  # purely an optimisation
 
     def _reset_capture(self) -> None:
         self._in_speech = False
@@ -218,7 +257,8 @@ class VoiceSession:
         self._audio_started = False
         duration = len(audio) / BYTES_PER_SECOND
         try:
-            result = await self.stt.transcribe(audio, INPUT_SAMPLE_RATE, self.settings.get("stt_language"))
+            result = await self.stt.transcribe(audio, INPUT_SAMPLE_RATE, self._stt_language(),
+                                               word_confidence=self._pronunciation_feedback())
         except asyncio.CancelledError:
             if not self._audio_started:
                 self._carry = audio  # learner kept talking: merge with their next utterance
@@ -229,20 +269,32 @@ class VoiceSession:
             return
 
         text = result.text.strip()
+        if has_cjk(text):  # whatever the backend, Chinese/Korean/Japanese here is a recognition slip: treat as noise
+            text = ""
         if not text or (duration < 1.6 and _norm(text) in _HALLUCINATIONS):
             await self._set_state("muted" if self.muted else "listening")
             return
         await self._send_json({"type": "transcript", "final": True, "text": text,
                                "lang": result.language or detect_lang(text), "source": "voice"})
-        await self._respond(text)
+        # Only English speech is coached; the hint reaches the model for this turn only.
+        hint = (pronunciation_hint(result.uncertain_words, result.clarity,
+                                   scold=self.settings.get("persona") == "hot_tempered")
+                if result.language == "en" else "")
+        await self._respond(text, hint)
 
-    async def _respond(self, user_text: str) -> None:
+    async def _respond(self, user_text: str, hint: str = "") -> None:
         self._audio_started = False
         self.history.append({"role": "user", "content": user_text})
         self.turns += 1
         await self._set_state("thinking")
 
-        messages: List[Message] = [{"role": "system", "content": self._system_prompt()}] + self._trimmed_history()
+        if self.tutor is not None and self.settings.get("mode", "assistant") == "assistant":
+            reference = await self.tutor.lookup(user_text)
+            hint = f"{hint}\n\n{reference}".strip() if reference else hint
+        history = self._trimmed_history()
+        if hint and history and history[-1]["role"] == "user":
+            history = history[:-1] + [{"role": "user", "content": f"{history[-1]['content']}\n\n{hint}"}]
+        messages: List[Message] = [{"role": "system", "content": self._system_prompt()}] + history
         queue: "asyncio.Queue[Optional[str]]" = asyncio.Queue()
         spoken: List[str] = []
 
@@ -250,7 +302,8 @@ class VoiceSession:
             chunker = SentenceChunker()
             try:
                 async for delta in self.llm.stream(messages):
-                    for sentence in chunker.feed(delta):
+                    # qwen can slip into Chinese mid-sentence; the learner only ever hears and reads en/vi.
+                    for sentence in chunker.feed(strip_cjk(delta)):
                         await queue.put(sentence)
                 for sentence in chunker.flush():
                     await queue.put(sentence)
@@ -310,6 +363,7 @@ class VoiceSession:
         await self._cancel_turn(announce=False)
         summary: dict = {"mistakes": [], "new_words": [], "tip": ""}
         learner_turns = sum(1 for m in self.history if m["role"] == "user")
+        available = learner_turns < 2   # too short to review: nothing is missing, so nothing to apologise for
         if learner_turns >= 2:
             try:
                 transcript = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in self.history)
@@ -317,19 +371,21 @@ class VoiceSession:
                     self.llm.complete(
                         [{"role": "system", "content": "You are an English teacher reviewing a spoken practice session."},
                          {"role": "user", "content": f"{transcript}\n\n{SUMMARY_INSTRUCTION}"}],
-                        json_schema=SUMMARY_SCHEMA, temperature=0.2),
-                    timeout=40,
+                        json_schema=SUMMARY_SCHEMA, temperature=0.2, num_predict=600),
+                    timeout=SUMMARY_TIMEOUT_SECONDS,
                 )
-                parsed = json.loads(raw)
+                parsed = _scrub(json.loads(raw))
                 summary = {
                     "mistakes": list(parsed.get("mistakes", []))[:5],
                     "new_words": list(parsed.get("new_words", []))[:6],
                     "tip": str(parsed.get("tip", "")),
                 }
-            except Exception:
-                pass  # a summary is a bonus; never fail the session over it
+                available = True
+            except Exception as exc:  # a summary is a bonus, but say so instead of pretending the learner was perfect
+                log.warning("session summary failed: %s: %s", type(exc).__name__, exc)
         await self._send_json({
             "type": "summary",
+            "summary_available": available,
             "duration_seconds": int(time.monotonic() - self._started_at) if self.started else 0,
             "turns": learner_turns,
             "transcript": self.history,

@@ -18,6 +18,7 @@ export const translations = {
       adminFeedback: 'Quản lý Góp ý',
       adminAnnouncements: 'Quản lý thông báo',
       adminFeatures: 'Quản lý tính năng',
+      adminStudio: 'Xưởng nội dung AI',
       learningHub: 'Trung tâm học tập',
     },
     header: {
@@ -421,6 +422,7 @@ export const translations = {
       adminFeedback: 'Feedback Management',
       adminAnnouncements: 'Announcements',
       adminFeatures: 'Feature Flags',
+      adminStudio: 'AI Content Studio',
       learningHub: 'Learning Hub',
     },
     header: {

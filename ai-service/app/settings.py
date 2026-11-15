@@ -33,6 +33,8 @@ class Settings:
     tts: Dict[str, Any] = field(default_factory=dict)
     vad: Dict[str, Any] = field(default_factory=dict)
     voice: Dict[str, Any] = field(default_factory=dict)
+    pronunciation: Dict[str, Any] = field(default_factory=dict)
+    tutor: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, profile: str, data: Dict[str, Any]) -> "Settings":
@@ -47,12 +49,27 @@ class Settings:
             tts=dict(data.get("tts", {})),
             vad=dict(data.get("vad", {})),
             voice=dict(data.get("voice", {})),
+            pronunciation=dict(data.get("pronunciation", {})),
+            tutor=dict(data.get("tutor", {})),
         )
 
 
+def load_dotenv(path: Path) -> None:
+    """Minimal KEY=VALUE reader. Real environment variables always win over the file."""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+
 def load_settings(profile: str | None = None, config_dir: Path | None = None) -> Settings:
-    profile = profile or os.getenv("AI_PROFILE", "mac")
     config_dir = config_dir or ROOT
+    load_dotenv(config_dir / ".env")
+    profile = profile or os.getenv("AI_PROFILE", "mac")
     path = config_dir / f"config.{profile}.toml"
     if not path.is_file():
         raise FileNotFoundError(f"No config for AI_PROFILE={profile!r}: expected {path}")

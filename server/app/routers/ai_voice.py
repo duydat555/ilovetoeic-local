@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api/v1/ai", tags=["Local AI"])
 
 AUTH_TIMEOUT_SECONDS = 8
 MODES = {"assistant", "speaking", "roleplay", "examiner"}
-PERSONAS = {"friendly", "strict", "humorous", "colleague"}
+PERSONAS = {"friendly", "strict", "humorous", "colleague", "hot_tempered"}
 _active_users: set = set()
 
 
@@ -42,6 +42,8 @@ def _clean_settings(raw: Any, display_name: str) -> Dict[str, Any]:
         "correction": raw.get("correction") if raw.get("correction") in ("instant", "summary") else "summary",
         "speed": min(1.3, max(0.7, speed)),
     }
+    if isinstance(raw.get("pronunciation_feedback"), bool):   # otherwise the ai-service decides from the mode
+        settings["pronunciation_feedback"] = raw["pronunciation_feedback"]
     voices = raw.get("voices")
     if isinstance(voices, dict):
         settings["voices"] = {k: str(v)[:60] for k, v in voices.items() if k in ("en", "vi")}
@@ -297,7 +299,7 @@ def list_conversations(user=Depends(get_current_user)):
     rows = db.fetch_all(
         """
         SELECT id, mode, persona, server_label, duration_seconds, turns, created_at
-        FROM ai_conversations WHERE user_id = ? ORDER BY created_at DESC LIMIT 50
+        FROM ai_conversations WHERE user_id = ? AND mode <> 'chat' ORDER BY created_at DESC LIMIT 50
         """,
         (user["id"],), use_cache=False,
     )

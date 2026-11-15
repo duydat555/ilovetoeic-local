@@ -1,0 +1,81 @@
+# Local development stack: MySQL + Redis + FastAPI backend + Vite frontend.
+#   cp .env.example .env   (fill the secrets)   then   docker compose up -d
+# Do NOT create server/.env when using this file: the backend loads it with override=True and it would
+# replace the container settings below.
+name: ilovetoeic
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: mysql-toeic
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--skip-log-bin"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?copy .env.example to .env and fill it}
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./server
+    restart: unless-stopped
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: toeic_app
+      DB_PASSWORD: ${DB_PASSWORD:?copy .env.example to .env and fill it}
+      DB_NAME: toeic_db
+      REDIS_ENABLED: "true"
+      REDIS_HOST: redis
+      APP_SECRET: ${APP_SECRET:?copy .env.example to .env and fill it}
+      PUBLIC_API_URL: http://localhost:8000
+      CLIENT_URL: http://localhost:5173
+      GOOGLE_REDIRECT_URI: http://localhost:8000/api/v1/auth/google/callback
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # Local AI (ai-service runs on the Mac host, outside Docker). Empty URL turns voice mode off.
+      AI_PRIMARY_URL: ${AI_PRIMARY_URL:-http://host.docker.internal:8100}
+      AI_FALLBACK_URL: ${AI_FALLBACK_URL:-}
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-}
+      AI_LOCAL_TRANSLATE: ${AI_LOCAL_TRANSLATE:-false}
+      HOST: 0.0.0.0
+      PORT: "8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./server:/app
+
+  frontend:
+    build: ./client
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ./client:/app
+      - client-node-modules:/app/node_modules
+
+volumes:
+  mysql-data:
+  client-node-modules:

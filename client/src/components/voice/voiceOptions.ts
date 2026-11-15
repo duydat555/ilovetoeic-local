@@ -12,6 +12,7 @@ export const PERSONA_OPTIONS: Array<{ value: VoicePersona; label: string }> = [
   { value: 'strict', label: 'Nghiêm khắc' },
   { value: 'humorous', label: 'Hài hước' },
   { value: 'colleague', label: 'Đồng nghiệp' },
+  { value: 'hot_tempered', label: 'Nóng tính' },
 ];
 
 export const SCENARIOS: Array<{ label: string; prompt: string }> = [
@@ -23,11 +24,19 @@ export const SCENARIOS: Array<{ label: string; prompt: string }> = [
 ];
 
 export const EN_VOICES: Array<{ value: string; label: string }> = [
-  { value: '', label: 'Mặc định' },
-  { value: 'af_heart', label: 'Nữ, giọng Mỹ' },
-  { value: 'am_adam', label: 'Nam, giọng Mỹ' },
-  { value: 'bf_emma', label: 'Nữ, giọng Anh' },
+  { value: '', label: 'Mặc định (nam, giọng Mỹ)' },
+  { value: 'am_michael', label: 'Nam, giọng Mỹ' },
   { value: 'bm_george', label: 'Nam, giọng Anh' },
+  { value: 'af_heart', label: 'Nữ, giọng Mỹ' },
+  { value: 'bf_emma', label: 'Nữ, giọng Anh' },
+];
+
+// Preset voices of VieNeu-TTS that ship with the app (names must match the engine's preset list).
+export const VI_VOICES: Array<{ value: string; label: string }> = [
+  { value: '', label: 'Mặc định (nam, giọng Bắc)' },
+  { value: 'Hải Đăng', label: 'Nam, giọng Bắc: Hải Đăng' },
+  { value: 'Quang Sơn', label: 'Nam, giọng Trung: Quang Sơn' },
+  { value: 'Trúc Ly', label: 'Nữ, giọng Bắc: Trúc Ly' },
 ];
 
 export const STATE_LABEL: Record<string, string> = {

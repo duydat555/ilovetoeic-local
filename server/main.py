@@ -31,8 +31,16 @@ from app.routers import (
     gamification,
     announcements,
     classes,
+    ai_practice,
+    ai_learning,
+    ai_text,
+    placement,
+    studio,
     ai_voice,
+    schedule,
 )
+
+from app.routers import ai_assistant
 
 from contextlib import asynccontextmanager
 import asyncio
@@ -42,14 +50,17 @@ from app.services.gemini_service import gemini_service
 async def lifespan(app: FastAPI):
     gemini_service.start_background_flush_task()
     arena_expiry = asyncio.create_task(arena.expire_abandoned_rooms())
+    schedule_reminders = asyncio.create_task(schedule.reminder_loop())
     try:
         yield
     finally:
         arena_expiry.cancel()
-        try:
-            await arena_expiry
-        except asyncio.CancelledError:
-            pass
+        schedule_reminders.cancel()
+        for task in (arena_expiry, schedule_reminders):
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
         await gemini_service.shutdown()
 
 app = FastAPI(
@@ -109,6 +120,13 @@ app.include_router(gamification.router)
 app.include_router(announcements.router)
 app.include_router(classes.router)
 app.include_router(ai_voice.router)
+app.include_router(ai_text.router)
+app.include_router(ai_learning.router)
+app.include_router(ai_practice.router)
+app.include_router(placement.router)
+app.include_router(studio.router)
+app.include_router(schedule.router)
+app.include_router(ai_assistant.router)
 
 
 

@@ -19,10 +19,12 @@ import {
   Zap,
 } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BoneyardSkeleton } from '../../components/common/BoneyardSkeleton';
 import { TopToast } from '../../components/common/TopToast';
 import { DeleteWrongQuestionsModal } from '../../components/mock-test/DeleteTestHistoryModal';
+import { PlacementCard } from '../../components/practice/PlacementCard';
+import { RecommendationCard } from '../../components/practice/RecommendationCard';
 import { LevelSlider } from '../../components/practice/LevelSlider';
 import { SkillToggle } from '../../components/practice/SkillToggle';
 import { useAuth } from '../../context/AuthContext';
@@ -105,6 +107,18 @@ export const PracticeByLevelPage: React.FC = () => {
   const [toastMessage, setToastMessage] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [usingFallback, setUsingFallback] = useState(false);
+  const [searchParams] = useSearchParams();
+
+  // Deep link from the timetable: /practice-by-level?part=5&level=2 (read once on mount).
+  useEffect(() => {
+    const part = Number(searchParams.get('part'));
+    const level = Number(searchParams.get('level'));
+    if (Number.isInteger(part) && part >= 1 && part <= 7 && Number.isInteger(level) && level >= 1 && level <= 5) {
+      setSkill(part <= 4 ? 'listening' : 'reading');
+      setSelectedLevels((current) => ({ ...current, [part]: level }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -368,6 +382,20 @@ export const PracticeByLevelPage: React.FC = () => {
           </span>
         </div>
       </header>
+
+      <RecommendationCard
+        onApply={(part, level) => {
+          setSkill(part <= 4 ? 'listening' : 'reading');
+          updatePartLevel(part, level);
+        }}
+      />
+
+      <PlacementCard
+        onApply={(level) => {
+          setSkill('reading');   // Part 5 sits under the Reading tab
+          updatePartLevel(5, level);
+        }}
+      />
 
       {/* KHỐI 1: BẢNG CHỈ SỐ NĂNG LỰC & MA TRẬN 7 PART (SCORECARD & MASTERY MATRIX) */}
       <section

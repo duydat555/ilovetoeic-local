@@ -15,3 +15,11 @@
 - Hạn chế không sử dụng highlight tiêu đề nếu không cần thiết, ưu tiên sự tối giản sử dụng định dạng chữ thay vì lạm dụng màu sắc gây rối mắt.
 - Kết hợp sử dụng các svg có trên mạng hoặc thư viện svgs hoặc iconify, iconify-react để tạo ra các icon đẹp, độc lạ và hiện đại.
 - Tối ưu cho các thiết bị di động (ios, android) và cả máy tính.
+
+## UI primitives (shadcn/ui + Radix)
+
+- Trang mới và các trang AI dùng primitives trong `client/src/components/ui` (shadcn/ui trên Radix, Tailwind v3). Import qua alias `@/components/ui/...`, hàm `cn()` ở `@/lib/utils`.
+- Có sẵn: `button`, `card`, `badge`, `input`, `textarea`, `label`, `tabs`, `popover`, `dropdown-menu`, `select`, `tooltip`, `scroll-area`, `separator`, `calendar` (react-day-picker v8, locale `vi`), `dialog`, `sheet`.
+- `Dialog` và `Sheet` đã bọc sẵn `getModalMotion(useReducedMotion())` + `AnimatePresence` (`forceMount`), nên đóng bằng nút X, Escape, click overlay hay nút Cancel đều chạy animation exit. Không tự viết lại motion cho modal mới; `Dialog` là controlled (`open` + `onOpenChange`). `Sheet` là drawer trái/phải/dưới với slide đối xứng và hỗ trợ reduced-motion.
+- Màu shadcn (`bg-primary`, `bg-card`, `text-muted-foreground`, `border-border`, `ring-ring`...) được map lên token sẵn có qua biến CSS trong `index.css`: primary = `brand-600` (cặp `bg-brand-600 text-white` của nút chính), background = canvas, card/popover = surface, border/input = line, foreground = content, muted-foreground = content-muted, ring = brand-500. Không thêm bảng màu mới. `accent` giữ nguyên token cũ của app (component dùng `surface-elevated` cho trạng thái hover).
+- Không restyle các trang cũ bằng primitives này; chỉ dùng cho trang/tính năng mới. Vẫn áp dụng các quy tắc ở trên: không gradient, không icon sparkle, không thuật ngữ IT trên giao diện.

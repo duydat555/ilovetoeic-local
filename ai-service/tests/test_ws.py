@@ -1,3 +1,4 @@
+import asyncio
 import json
 import sys
 import unittest
@@ -81,6 +82,43 @@ class WebSocketTests(unittest.TestCase):
             ws.send_text(json.dumps({"type": "mute", "value": True}))
             events, _ = collect_until(ws, "state", limit=5)
             self.assertEqual(events[0]["value"], "listening")
+
+
+class _LeavingSocket:
+    """A browser that vanishes: after `sends_allowed` messages, any send raises WebSocketDisconnect."""
+
+    def __init__(self, frames, sends_allowed):
+        self.headers, self._frames, self._left, self.closed = {}, list(frames), sends_allowed, False
+
+    async def accept(self):
+        return None
+
+    async def receive(self):
+        if self._frames:
+            return {"type": "websocket.receive", "text": json.dumps(self._frames.pop(0))}
+        await asyncio.sleep(3600)
+
+    async def send_text(self, _data):
+        if self._left <= 0:
+            raise WebSocketDisconnect(1006)
+        self._left -= 1
+
+    send_bytes = send_text
+
+    async def close(self, code=1000):
+        self.closed = True
+
+
+class DisconnectTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_page_closing_mid_conversation_ends_quietly_instead_of_raising(self):
+        settings = load_settings("win-lite")
+        settings.token = ""
+        app = create_app(settings, Backends(FakeLLM("Hello there."), FakeSTT("x"), FakeTTS(), ScriptedVAD))
+        app.state.backends = Backends(FakeLLM("Hello there."), FakeSTT("x"), FakeTTS(), ScriptedVAD)
+        endpoint = next(r.endpoint for r in app.routes if getattr(r, "path", "") == "/voice/ws")
+        ws = _LeavingSocket([{"type": "start", "settings": {}}, {"type": "text", "text": "hi"}], sends_allowed=1)
+        await asyncio.wait_for(endpoint(ws, token=None), timeout=5)   # must return, not raise
+        self.assertTrue(ws.closed)
 
 
 if __name__ == "__main__":

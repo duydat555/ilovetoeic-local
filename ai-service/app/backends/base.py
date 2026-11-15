@@ -6,7 +6,7 @@ backends are interchangeable via the profile config.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import AsyncIterator, Dict, List, Optional
 
 # Audio contract used end to end.
@@ -25,6 +25,10 @@ class STTResult:
     text: str
     language: str  # "en" | "vi" | other ISO code
     duration: float = 0.0
+    # Words the recognizer was unsure about, as (word, probability 0..1). Only filled when asked for.
+    # A hint that a word may have been mispronounced or unclear, never proof.
+    uncertain_words: List[tuple] = field(default_factory=list)
+    clarity: Optional[float] = None   # mean word probability, None when not measured
 
 
 class LLMBackend(ABC):
@@ -39,12 +43,25 @@ class LLMBackend(ABC):
     async def warmup(self) -> None:  # optional
         return None
 
+    async def embed(self, texts: List[str]) -> List[List[float]]:
+        """Text embeddings for semantic search. Optional: backends without an embedding model say so."""
+        raise BackendUnavailable("this backend has no embedding model")
+
+    async def prime(self, messages: List[Message]) -> None:
+        """Optional: let the model digest a prompt prefix ahead of time (prompt caching)."""
+        return None
+
 
 class STTBackend(ABC):
     @abstractmethod
     async def transcribe(self, pcm16: bytes, sample_rate: int = INPUT_SAMPLE_RATE,
-                         language: Optional[str] = None) -> STTResult:
+                         language: Optional[str] = None, word_confidence: bool = False) -> STTResult:
+        """word_confidence=True also fills uncertain_words/clarity (slower: ~0.3 s extra per utterance)."""
         ...
+
+    async def transcribe_words(self, pcm16: bytes, language: Optional[str] = None) -> dict:
+        """Long-form transcription with word timings: {"language": "en", "words": [{"word", "start", "end"}]}."""
+        raise BackendUnavailable("this STT backend cannot produce word timings")
 
     async def warmup(self) -> None:
         return None

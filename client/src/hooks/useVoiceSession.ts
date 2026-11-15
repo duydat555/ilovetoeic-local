@@ -5,7 +5,7 @@ import { aiService, getVoiceSocketUrl, type VoiceSettings } from '../services/ai
 import { hasConversation, initialVoiceState, voiceReducer, type ServerEvent } from './voiceReducer';
 
 const SEQ_HEADER_BYTES = 4;
-const SUMMARY_WAIT_MS = 45_000;
+const SUMMARY_WAIT_MS = 100_000; // the review is written by the model and can take a while
 
 export const useVoiceSession = (settings: VoiceSettings) => {
   const [state, dispatch] = useReducer(voiceReducer, initialVoiceState);

@@ -264,6 +264,16 @@ class SettingsCleaningTests(unittest.TestCase):
         self.assertNotIn("history", cleaned)
         self.assertIn("AB", cleaned["user_brief"])
 
+    def test_hot_tempered_persona_and_pronunciation_switch_are_accepted_but_only_as_booleans(self):
+        with patch.dict(sys.modules, {"app.db": types.SimpleNamespace(db=MagicMock()),
+                                      "app.services.cache_service": types.SimpleNamespace(cache_service=MagicMock())}):
+            mod = importlib.import_module("app.routers.ai_voice")
+            ok = mod._clean_settings({"persona": "hot_tempered", "pronunciation_feedback": False}, "An")
+            junk = mod._clean_settings({"persona": "rude", "pronunciation_feedback": "yes"}, "An")
+        self.assertEqual((ok["persona"], ok["pronunciation_feedback"]), ("hot_tempered", False))
+        self.assertEqual(junk["persona"], "friendly")
+        self.assertNotIn("pronunciation_feedback", junk, "anything but a real boolean is dropped")
+
 
 if __name__ == "__main__":
     unittest.main()

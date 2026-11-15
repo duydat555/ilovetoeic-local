@@ -1,7 +1,7 @@
 // Run: node --test client/tests/voice-reducer.test.mjs  (Node 22.18+ strips TypeScript types natively)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hasConversation, initialVoiceState, voiceReducer } from '../src/hooks/voiceReducer.ts';
+import { hasConversation, initialVoiceState, stripCjk, voiceReducer } from '../src/hooks/voiceReducer.ts';
 
 const run = (actions, start = initialVoiceState) => actions.reduce(voiceReducer, start);
 const ev = (event) => ({ type: 'event', event });
@@ -89,6 +89,13 @@ test('summary ends the conversation and keeps corrections', () => {
   assert.equal(s.summary.durationSeconds, 95);
   assert.equal(s.summary.mistakes[0].better, 'I went');
   assert.equal(s.summary.conversationId, 'c1');
+  assert.equal(s.summary.available, true, 'servers that do not send the flag are treated as having a review');
+});
+
+test('a summary the assistant could not write is flagged so the screen does not praise or blame', () => {
+  const s = run([ev({ type: 'summary', turns: 4, summary_available: false, mistakes: [], new_words: [], tip: '' })]);
+  assert.equal(s.summary.available, false);
+  assert.equal(s.summary.turns, 4);
 });
 
 test('an unexpected socket close is an error, but not after a summary', () => {
@@ -101,4 +108,22 @@ test('ending is ignored unless the session is live; reset clears everything', ()
   assert.equal(voiceReducer(initialVoiceState, { type: 'ending' }).phase, 'idle');
   const s = run([{ type: 'connect' }, ev({ type: 'transcript', final: true, text: 'hi' }), { type: 'reset' }]);
   assert.deepEqual(s, initialVoiceState);
+});
+
+test('Chinese, Japanese and Korean never reach the screen, in either direction', () => {
+  assert.equal(stripCjk('好吧'), '');
+  assert.equal(stripCjk('Hello 你好 world'), 'Hello world');
+  assert.equal(stripCjk('Xin chào, mình là 小明 đây'), 'Xin chào, mình là đây');
+  const s = run([
+    ev({ type: 'transcript', final: true, text: '好吧' }),                  // a Whisper slip: no bubble at all
+    ev({ type: 'transcript', final: true, text: 'Okay 好的 let us start' }),
+    ev({ type: 'assistant_delta', text: 'Sure 当然 thing.' }),
+    ev({ type: 'assistant_delta', text: '我们开始' }),                        // pure Chinese: ignored
+  ]);
+  assert.deepEqual(s.entries.map((e) => [e.role, e.text]), [['user', 'Okay let us start'], ['assistant', 'Sure thing.']]);
+});
+
+test('Vietnamese and English text with diacritics is left untouched', () => {
+  const text = 'Phát âm "schedule" như thế nào? Đọc là /ˈskedʒuːl/ nhé.';
+  assert.equal(stripCjk(text), text);
 });

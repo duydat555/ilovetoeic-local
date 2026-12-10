@@ -1,0 +1,308 @@
+name: Mobile release (iOS + Android)
+
+# Builds installable files of the student app and publishes them as a GitHub
+# Release. Start it either by pushing a tag `mobile-vX.Y.Z`, or from the
+# Actions tab (workflow_dispatch), which creates that tag on the chosen commit.
+#
+# Does NOT deploy anything to the VPS/production and never pushes to a store.
+# The app only accepts local-development API origins (packages/shared
+# local-development.ts); `api_url` is validated against the same rule.
+#
+# Optional signing secrets (without them the job still produces files):
+#   Android: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+#            ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#            (missing -> APK signed with the Expo debug key, sideload only)
+#   iOS:     IOS_DIST_P12_BASE64, IOS_DIST_P12_PASSWORD,
+#            IOS_PROVISION_PROFILE_BASE64 (Ad Hoc/Development profile for
+#            com.ilovetoeic.local.mobile)
+#            (missing -> only the iOS Simulator build is published)
+
+on:
+  push:
+    tags:
+      - "mobile-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Phiên bản X.Y.Z (tạo tag mobile-vX.Y.Z)"
+        required: true
+        type: string
+      api_url:
+        description: "EXPO_PUBLIC_API_URL (chỉ địa chỉ local/LAN, ví dụ http://192.168.1.10:8000/api/v1). Để trống = mặc định"
+        required: false
+        type: string
+        default: ""
+      prerelease:
+        description: "Đánh dấu là pre-release"
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: mobile-release-${{ github.ref }}-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "24"
+
+jobs:
+  prepare:
+    name: Prepare version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.cfg.outputs.version }}
+      build: ${{ steps.cfg.outputs.build }}
+      api_url: ${{ steps.cfg.outputs.api_url }}
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Validate version and API origin
+        id: cfg
+        working-directory: mobile
+        env:
+          RAW_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+          RAW_API: ${{ inputs.api_url }}
+        run: node scripts/release-config.mjs "$RAW_VERSION" "${{ github.run_number }}" "$RAW_API"
+      - name: Resolve tag
+        id: tag
+        env:
+          VERSION: ${{ steps.cfg.outputs.version }}
+        run: |
+          set -euo pipefail
+          TAG="mobile-v${VERSION}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && \
+             git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null; then
+            echo "::error::Tag ${TAG} already exists. Choose a new version."
+            exit 1
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: Typecheck, lint, tests
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  android:
+    name: Android APK
+    needs: [prepare, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_API_URL: ${{ needs.prepare.outputs.api_url }}
+      APK_NAME: ILOVETOEIC-${{ needs.prepare.outputs.version }}-android.apk
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - name: Stamp version
+        run: node scripts/release-config.mjs "${{ needs.prepare.outputs.version }}" "${{ needs.prepare.outputs.build }}" "$EXPO_PUBLIC_API_URL"
+      - name: Expo prebuild (android)
+        run: npx expo prebuild --platform android --clean --no-install
+      - name: Build release APK
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+      - name: Sign APK (release key if configured)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          SRC=android/app/build/outputs/apk/release/app-release.apk
+          mkdir -p ../dist
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          if [ -n "${KEYSTORE_B64}" ]; then
+            KS="$RUNNER_TEMP/release.keystore"
+            echo "$KEYSTORE_B64" | base64 -d > "$KS"
+            "$BT/apksigner" sign --ks "$KS" --ks-pass env:KEYSTORE_PASSWORD \
+              --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD \
+              --out "../dist/$APK_NAME" "$SRC"
+            rm -f "$KS"
+            echo "Signed with the release keystore."
+          else
+            cp "$SRC" "../dist/$APK_NAME"
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not set: APK is signed with the Expo debug key (sideload only)."
+          fi
+          "$BT/apksigner" verify --print-certs "../dist/$APK_NAME" | head -5
+      - uses: actions/upload-artifact@v5
+        with:
+          name: android
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  ios:
+    name: iOS build
+    needs: [prepare, verify]
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      EXPO_PUBLIC_API_URL: ${{ needs.prepare.outputs.api_url }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      WORKSPACE: ios/ILOVETOEIC.xcworkspace
+      SCHEME: ILOVETOEIC
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v5
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: Stamp version
+        run: node scripts/release-config.mjs "$VERSION" "${{ needs.prepare.outputs.build }}" "$EXPO_PUBLIC_API_URL"
+      - name: Expo prebuild (ios) + CocoaPods
+        run: npx expo prebuild --platform ios --clean
+      - name: Build for iOS Simulator
+        run: |
+          set -euo pipefail
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build | tail -40
+          mkdir -p ../dist
+          ditto -c -k --keepParent \
+            "build/sim/Build/Products/Release-iphonesimulator/${SCHEME}.app" \
+            "../dist/ILOVETOEIC-${VERSION}-ios-simulator.zip"
+      - name: Build signed IPA (if signing secrets are configured)
+        env:
+          P12_B64: ${{ secrets.IOS_DIST_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          PROFILE_B64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${P12_B64}" ] || [ -z "${PROFILE_B64}" ]; then
+            echo "::warning::iOS signing secrets not set: only the Simulator build is published."
+            exit 0
+          fi
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          KC_PASS="$(uuidgen)"
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          echo "$P12_B64" | base64 -D > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASS" "$KC" >/dev/null
+          EXISTING=()
+          while IFS= read -r line; do EXISTING+=("$line"); done < <(security list-keychains -d user | tr -d '"' | sed 's/^ *//')
+          security list-keychains -d user -s "$KC" "${EXISTING[@]}"
+          IDENTITY="$(security find-identity -v -p codesigning "$KC" | awk 'NR==1{print $2}')"
+          [ -n "$IDENTITY" ] || { echo "::error::No signing identity found in the .p12"; exit 1; }
+
+          PROFILE="$RUNNER_TEMP/profile.mobileprovision"
+          echo "$PROFILE_B64" | base64 -D > "$PROFILE"
+          security cms -D -i "$PROFILE" > "$RUNNER_TEMP/profile.plist"
+          /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$RUNNER_TEMP/profile.plist" > "$RUNNER_TEMP/entitlements.plist"
+
+          # Archive unsigned (avoids per-target signing settings on CocoaPods targets),
+          # then sign the app bundle with the provided identity and profile.
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath build/App.xcarchive CODE_SIGNING_ALLOWED=NO archive | tail -40
+          APP="build/App.xcarchive/Products/Applications/${SCHEME}.app"
+          cp "$PROFILE" "$APP/embedded.mobileprovision"
+          if [ -d "$APP/Frameworks" ]; then
+            find "$APP/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -print0 |
+              xargs -0 -I{} codesign --force --sign "$IDENTITY" --keychain "$KC" --timestamp=none {}
+          fi
+          codesign --force --sign "$IDENTITY" --keychain "$KC" \
+            --entitlements "$RUNNER_TEMP/entitlements.plist" --timestamp=none "$APP"
+          codesign --verify --deep --strict "$APP"
+          rm -rf build/Payload && mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          (cd build && zip -qry "../../dist/ILOVETOEIC-${VERSION}-ios.ipa" Payload)
+      - name: Clean up signing material
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/profile.plist" "$RUNNER_TEMP/entitlements.plist"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ios
+          path: |
+            dist/*.zip
+            dist/*.ipa
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish GitHub Release
+    needs: [prepare, android, ios]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum -- ./* > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ github.event_name != 'workflow_dispatch' || inputs.prerelease }}
+          API_URL: ${{ needs.prepare.outputs.api_url }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<EOF
+          Bản cài đặt ứng dụng học viên ILOVETOEIC ${VERSION} (build ${{ needs.prepare.outputs.build }}).
+
+          - **Android**: tải file \`.apk\` và cài trực tiếp (bật "Cài ứng dụng không rõ nguồn gốc").
+          - **iOS Simulator**: giải nén \`-ios-simulator.zip\` rồi kéo \`ILOVETOEIC.app\` vào Simulator (hoặc \`xcrun simctl install booted ILOVETOEIC.app\`).
+          - **iOS thiết bị thật**: file \`.ipa\` chỉ có khi đã cấu hình chứng chỉ ký; chỉ cài được trên máy có trong provisioning profile.
+
+          Máy chủ API: ${API_URL:-mặc định local (127.0.0.1 / 10.0.2.2 cổng 8000)}. Bản này chỉ kết nối máy chủ phát triển nội bộ.
+          EOF
+          FLAGS=()
+          [ "$PRERELEASE" = "true" ] && FLAGS+=(--prerelease)
+          gh release create "$TAG" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "ILOVETOEIC mobile ${VERSION}" \
+            --notes-file notes.md \
+            "${FLAGS[@]}"

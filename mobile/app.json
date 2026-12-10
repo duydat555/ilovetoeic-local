@@ -1,0 +1,87 @@
+{
+  "expo": {
+    "name": "ILOVETOEIC",
+    "slug": "ilovetoeic-local",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/brand/app-icon.png",
+    "scheme": "ilovetoeic-local",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.ilovetoeic.local.mobile",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true,
+          "NSExceptionDomains": {
+            "127.0.0.1": {
+              "NSExceptionAllowsInsecureHTTPLoads": true
+            },
+            "localhost": {
+              "NSExceptionAllowsInsecureHTTPLoads": true
+            }
+          }
+        },
+        "NSLocalNetworkUsageDescription": "Kết nối không gian học tập trên máy phát triển trong mạng nội bộ."
+      },
+      "icon": {
+        "light": "./assets/brand/app-icon.png",
+        "dark": "./assets/brand/app-icon-dark.png",
+        "tinted": "./assets/brand/app-icon-tinted.png"
+      }
+    },
+    "android": {
+      "package": "com.ilovetoeic.local.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/adaptive-foreground.png",
+        "monochromeImage": "./assets/brand/adaptive-monochrome.png",
+        "backgroundColor": "#1B2A4A"
+      },
+      "softwareKeyboardLayoutMode": "resize",
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "web": {
+      "output": "static",
+      "favicon": "./assets/brand/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Cho phép thu âm khi bạn chủ động luyện nói.",
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#11234A",
+          "image": "./assets/brand/splash-icon.png",
+          "imageWidth": 140
+        }
+      ],
+      "./plugins/with-local-network.js",
+      "expo-asset",
+      "expo-sharing",
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Cho phép chọn ảnh để đặt làm ảnh đại diện.",
+          "cameraPermission": false,
+          "microphonePermission": "Cho phép thu âm khi bạn chủ động luyện nói."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

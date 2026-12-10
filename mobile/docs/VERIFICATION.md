@@ -1,0 +1,99 @@
+# Verification — 2026-11-17
+
+## Passed
+
+- Mobile lint: `npm run lint` passes with no warnings.
+- Mobile TypeScript: `npm run typecheck`.
+- Jest: 3 suites, 22 tests. Covers HTTP token/header injection and API errors, corruption-safe bookmarks, local origin/path validation, login validation/failure UI, batches capped at 50 answers, and retaining attempt identity after a partial synchronization failure. Tests do not log into a real account or write to a database.
+- Native iOS development build: Expo SDK 58, React Native 0.88.1, Xcode 27.2, iPhone 13 on iOS 27.2. The project-owned Swift module is compiled and included in the generated Expo module provider.
+- Native Android debug APK: `assembleDebug`, JDK 21, Android SDK, arm64/ARMv7/x86/x86_64. The first build reported `BUILD SUCCESSFUL`, 583 tasks, in 11m 51s. This universal development APK requires Metro; it is not a release distribution.
+- Both platform JavaScript bundles compile through Expo export.
+- Existing web production build passes after the shared extraction; existing Tailwind and chunk-size warnings remain.
+- Existing saved-question regression suite: 3 tests pass.
+- Backend root responds HTTP 200; public Level and test endpoints return real local data. No production API, schema migration, deployment or database maintenance action was used.
+
+## Device Hub
+
+Directly tested on iPhone 13 in portrait and landscape:
+
+- Initial overview and all five native tabs; real Level summary and test catalogue; guest vocabulary/profile.
+- Actual system Liquid Glass and native tab selection.
+- Part 1 image, audio playback and position for a 26-second source, answer selection, correctness feedback, explanation and next question.
+- Leave-practice confirmation and cancelling it.
+- Saving a question, changing screens, finding the saved item, and opening full review with image/audio/options.
+- Native login screen. Form validation and failed credentials are tested with mocks; no learner credentials were used.
+- White status content on navy, Vietnamese fonts, readable native back labels, automatic detail-scroll insets and landscape safe areas.
+
+These checks caught and fixed a route collision between the practice tab and runner. The runner now uses `/practice-runner`. They also caught content hidden under native headers and an internal tab name appearing in the back button.
+
+## Limits and remaining warnings
+
+- The app contains native screens for timed exams, grammar, listening/Shadowing, Arena, assistant, schedules, rankings and settings; it does not embed the local web app. Their authenticated workflows, microphone capture and account-specific results have not all been verified end-to-end with a real learner account. Presence of a screen is not a claim of complete feature parity.
+- No physical phone, Android emulator or iPad runtime was tested. Android compilation and both bundles pass; this does not prove every device/OS combination works.
+- Practice drafts remain in memory until submitted. Force-quit recovery is not yet implemented. The leave warning is explicit; saved questions are persistent.
+- Bookmarks are account-scoped on this device and do not automatically sync with browser storage or another phone.
+- Expo Doctor: 19/20 checks pass. React Native Directory flags `react-native-render-html` as unmaintained. It preserves the existing TOEIC rich-text content and was exercised on the simulator; audit or replace it before production rollout. The project-owned Swift module is excluded from public-package metadata lookup because it is local source. The maintenance warning has not been suppressed.
+- The iOS build reports an upstream Expo warning about an internal `CoreModule`; the app and project-owned Swift module compile and run.
+- The existing web startup browser suite fails its missing-App-module case: the App chunk is requested twice instead of once. The same failure was reproduced on the changed app at port 5175 and a separately built baseline at port 5176 with the original HTTP/bookmark implementations restored and the original current type definitions. Baseline chunk: `App-s2TK9Qp7.js`. This pre-existing failure is not reported as a pass and was not changed by the mobile task.
+
+## Re-run
+
+See `../README.md`. For web startup regression, serve the production build on port 5175 and run `client/tests/startup.browser.mjs` with Playwright; it injects synthetic failures and API fixtures locally.
+
+## 2026-11-20 — Practice and test-library continuation
+
+- Replaced the old Practice tab with the Figma practice hub, its original listening banner assets, and feature-aware entry cards.
+- Added `/practice-levels`, `/practice-rules`, `/part-status`, and `/test-setup`. Level statistics come from `/practice-by-level/stats`; Part counts and history use existing API contracts. Clear-history actions are scoped to Part/Level and require a user confirmation in the app.
+- Test library uses a virtualized native list, search, year filters and account history. The mode sheet selects exam/practice and question scope. Reading is 100 questions/75 minutes for a full source, Listening 100/45; selected Part practice remains separate from a complete Level.
+- Verified on Device Hub iPhone 13/iOS 27.2 with the real local API: 75 tests loaded, year filtering, Part 5 Level counts, Reading selection, 100-question runner, timer and leave confirmation. No learner credentials or authenticated delete operations were exercised.
+- TypeScript, ESLint and 30 Jest checks passed. The new interaction tests cover scope selection and recovery after a failed source load; countdown checks cover startup and expiry boundaries. Both iOS and Android bundle export passed.
+- Fixed native raw-whitespace render warnings and stabilized rich-text props during timer updates. New screens continue to use native navigation and system Liquid Glass tabs. No teacher/admin route is present.
+- Not covered in this continuation: all L/D runner, annotation and result variants, force-quit draft restoration, and authenticated end-to-end synchronization. Other student feature tabs still need the remaining Figma batches.
+
+## 2026-11-20 — Vocabulary and profile continuation
+
+- Both remaining tabs now share the Figma header, typography, grouped rows and native tab bar. Vocabulary uses bundled original Figma fox/sticker assets from T-01, node `140:20059`; Profile follows C-01 `147:27297`. No guest streak, due date or learning progress is invented.
+- Added searchable `/vocabulary-notebook`, personal topic creation/editing and confirmed deletion, plus `/vocabulary-study` and `/vocabulary-quiz`. Topic editing follows T-07; study setup adapts T-34. Supported modes in this continuation: flashcards, choose meaning and type the English word. Source words are loaded through authenticated API calls, not web embedding.
+- Flashcards and quizzes keep a fixed deck while updating remembered status through `PUT /vocabulary/{id}`. Failed writes keep the answered card available to retry. Topic save failures preserve the name, selection and topic ID. Profile saves preserve the family name field.
+- Device Hub iPhone 13/iOS 27.2: visually checked both new tabs and the vocabulary banner; pressed guest review action and observed the login screen. Screenshot: `screenshots/iphone13-profile-figma.png`. No learner credentials were supplied; authenticated topic writes/deletion and vocabulary study were exercised with mocks, not a real account.
+- TypeScript, ESLint and 36 tests across 9 suites passed. Added checks cover review filtering, stable source order, unique answer options, topic membership, retrying failed recall saves and preserving a topic draft/ID after a failed creation. iOS and Android bundle exports passed. Existing local backend OpenAPI endpoint returned HTTP 200.
+- No native dependency/configuration changed, so this continuation did not rebuild native binaries. Existing Swift and native Liquid Glass navigation remain in place. No teacher/admin screen or action was added.
+- Remaining T/C work: full library/detail visual variants, topic merge and bulk import/delete, Leitner persistence/intervals, scramble/fill/listen/context/matching/rain games, avatar cropping, text-size/language preferences, account deletion (requires a learner backend contract), and authenticated end-to-end device checks. Notifications/reminder/password/feedback screens remain available through the existing native routes; their complete Figma variants are not claimed finished.
+
+## 2026-11-20 — Overview fidelity correction
+
+- Re-read O-01 `29:497` and O-02 `29:594` in Figma. Corrected missing banner dots (bundled original 40×8 SVG), numbered task columns, navy dividers, 80pt task geometry at normal text size, section counts and the “Xem tất cả” action. Kept 192pt header / 152pt sheet overlap / 176pt banner / 28pt section gaps / 168×160 progress cards.
+- Overview opts into native system typography (SF Pro on iOS, system sans on Android); other tabs retain their existing bundled fonts. Its header stays fixed above the scrolling sheet so white status content stays on navy. The real Apple Liquid Glass tab bar is unchanged.
+- Guest state preserves three tasks and four progress-card slots. Unknown personal values display em dashes; no Figma account name, score, streak or recall counts are copied into runtime data. Practice quantity comes from the selected Part/Level summary; recall and listening counts come from existing notebook/wrong-question APIs.
+- Verified on Device Hub iPhone 13/iOS 27.2: first viewport, banner assets, task positions, progress cards, bottom grouped links and pinned header after scrolling. SHA-256 checks confirmed all four existing banner asset files exactly match the Figma downloads. Screenshot: `screenshots/iphone13-overview-figma.png`.
+- TypeScript, ESLint, 38 tests (10 suites), and both native bundle exports passed. New dashboard checks exercise guest login actions, API-provided task quantities, real notebook counts, and restricted task visibility. No real learner account was used; signed-in chart rendering is not claimed visually checked in this correction. “Đang học” remains omitted pending a student destination/backend contract.
+
+## 2026-11-20 — UI audit suite, tab icons and motion
+
+- Added `tests/screens.audit.test.tsx` (+ `tests/helpers/ui-audit.ts`): renders every route (55 screens + 5 tabs) as guest and signed-in learner, while data is loading and after a failed request, and fails on React errors, tappable elements without a name/role, touch targets under 44pt, text under 11pt, "undefined"/"NaN" in text, non-hero gradients. `tests/ui-rules.test.ts` statically enforces: no sparkle icons, only the hero gradient, no IT jargon in learner text, shared `PressableScale` instead of bare `Pressable`, and a distinct selected/unselected tab icon. `tests/setup.ts` stubs Reanimated, haptics, audio, storage for Jest.
+- Defects found and fixed: banner buttons at 40pt (now 44pt); "Part NaN · Level NaN" on an invalid Part/Level link; stray whitespace string inside a `View` in the microphone control (native crash); unguarded empty API shapes in features, grammar, progress, listening lesson and level questions.
+- Tab bar: each tab uses an outline icon when idle and a filled icon when selected (SF Symbols default/selected pair; native Liquid Glass untouched).
+- Motion: `components/motion.tsx` is the single contract — `PressableScale` (spring press + light haptic), `ScreenEnter`, `useListEnter` (staggered entrance, fade-out and layout shift when a row is removed). Honors Reduce Motion. Notifications animate in/out; state blocks and page bodies fade in.
+- Verified: TypeScript, ESLint, 282 Jest tests (16 suites), iOS + Android bundle export; visually on iPhone 13 / iOS 27.2 simulator (notifications page and Practice tab with the filled selected icon). Press/exit animations were not recorded on video; Android and physical devices were not run.
+
+## 2026-12-11 — Student parity (WP-A..E) + icons
+
+Environment: iPhone 13 simulator, iOS 27.2 (Device Hub), local backend in Docker (`http://127.0.0.1:8000`, `/api/v1/status` 200), Metro on 8081 (stopped afterwards). This pass was limited: the simulator could only be driven by `simctl` (deep links, screenshots); no tap/keyboard automation was available, and no approved learner account existed. Most new flows are therefore NOT verified at runtime.
+
+Verified on the simulator
+- `npx expo prebuild --platform ios --clean` and `npx expo run:ios` build succeeded (0 errors, 1 known upstream `CoreModule` warning) with the new `app.json` (icon set, splash image, expo-image-picker plugin). The app installs and launches.
+- Home-screen icon (light): new navy/yellow book icon renders correctly (`screenshots/qa-icon-light.png`).
+- Splash: navy background with the yellow book mark (`screenshots/qa-splash1.png`).
+- Guest launch: Tổng quan (`screenshots/qa-launch-guest.png`).
+- Ranking-identity gate (WP-E): a signed-in student left on the simulator with an invalid ranking name was redirected to "Hoàn thiện tên Học sinh" with both fields and the save button laid out correctly (`screenshots/qa-ranking-identity-gate.png`). Guest opening `/ranking-identity` shows the login prompt (`qa-ranking-identity.png`).
+- Practice runner as guest (`/practice-runner?part=5&level=1`): question 1/451, options, disabled check button, header not covered (`qa-practice-runner.png`). Practice-levels as guest: no recommendation card (correct, signed-in only) (`qa-practice-levels.png`).
+- Guest login walls render correctly (no red box) for: attempt-review, vocabulary-quiz, vocabulary-match, vocabulary-notebook, vocabulary-bulk-add, vocabulary-study, listening, listening-notes, grammar, voice-conversation, account, schedule, wrong-questions (`screenshots/qa-*.png`).
+- No red boxes or React errors appeared in the Metro log. Only LogBox warnings "Route X has no presentation option, shown as a modal because a modal screen is below it" appeared; they come from deep-linking several routes in a row on top of a formSheet and were not reproduced from normal navigation.
+
+NOT verified (still open)
+- Every signed-in flow: practice-runner evidence panel / key vocabulary save / "Nhờ AI giải thích" / long-press lookup, practice-levels recommendation card, attempt-review, vocabulary-quiz new modes (recall, scramble, fill, cloze, guess), vocabulary-match, notebook multi-select delete, bulk-add sheet, listening library filters / skill picker / mix / notes screen, lesson long-press and shadowing replay, grammar wrong-review / navigator / save word, voice settings sheet, announcement popup, avatar picker, schedule edit, ranking-identity submit. Reason: a throwaway account registered on the LOCAL backend lands in `pending` approval, and approving it needs an admin or direct DB edits, which were not allowed. docs/agents/local-docker.md describes no sanctioned test account. (Throwaway local account `qa.mobile+<timestamp>@example.com` was created and left pending.)
+- Any tap, long-press, scroll, keyboard overlap, and the `ranking-identity` Android back block.
+- Dark and tinted app icons (`simctl ui appearance dark` did not change the home screen), Android adaptive/monochrome icons, Android runtime, physical devices.
+- Typecheck, lint and Jest were not re-run in this pass (no source changes were made); the coordinator's run (57 suites / 532 tests) stands.
+
+Bugs found and fixed in this pass: none (no source files were changed).

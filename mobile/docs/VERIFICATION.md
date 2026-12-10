@@ -97,3 +97,25 @@ NOT verified (still open)
 - Typecheck, lint and Jest were not re-run in this pass (no source changes were made); the coordinator's run (57 suites / 532 tests) stands.
 
 Bugs found and fixed in this pass: none (no source files were changed).
+
+### Interactive QA pass 2 (agent #1, 2026-12-11, iPhone 13 simulator, local test student)
+
+Driven by a CGEvent tap tool (Accessibility granted). Screenshots: `screenshots/qa2-*.png`. The pass ended early: the host Mac screen locked at about 01:32, after which synthetic input was swallowed (lock screen showed instead of the simulator). Nothing was typed into the lock screen. Everything after that point is NOT verified.
+
+| Flow | Result |
+|---|---|
+| Login with approved test student | pass |
+| Ranking-identity gate: invalid `Qa` shows "Tên phải đúng cú pháp..."; `Qa_K38` accepted, lands on Tổng quan | pass (`qa2-01..03`) |
+| Announcement popup (existing "Đang cập nhật hệ thống XP"), dismiss "Đã hiểu" | pass (`qa2-04`) |
+| Account avatar: pick from library, square crop, preview "Ảnh mới chưa được lưu", Hủy restores initials, pick again + "Lưu ảnh đại diện" persists (header avatar updates) | pass (`qa2-05..07`) |
+| Schedule: create session, "Sửa buổi học" prefilled inline, minutes `5` disables save (client validation, no message), `45` saves and list shows "45 phút" | pass (`qa2-08..13`); server-400 message path stays Jest-only |
+| Practice-levels recommendation card ("Gợi ý cho bạn", Part 1 · Level 1, "Luyện ngay") | pass (`qa2-14`) |
+| Practice-runner Part 5: answer, check, explanation, key vocabulary, "Lưu" -> "Đã lưu" | pass (`qa2-15..17`) |
+| "Nhờ AI giải thích" with ai-service offline | pass: red "Máy chủ AI chưa sẵn sàng." plus "Thử lại" (`qa2-18`) |
+| Evidence panel (needs a question with evidence data), Part 7 passage, long-press lookup, attempt-review | UNVERIFIED (screen locked) |
+| Grammar run / wrong-review / navigator / vocab Lưu, voice settings sheet + persistence, voice call failure | UNVERIFIED (screen locked) |
+| Keyboard overlap (hardware keyboard was attached, soft keyboard never shown), LogBox "shown as a modal" warning | UNVERIFIED for soft keyboard; no such warning appeared in Metro log during the flows above |
+
+Bug found and fixed: on the schedule screen the week card and the add/edit form card used the canvas colour while `Field` inputs and unselected `Chips` also use canvas, so inputs, the notes box and unselected chips (Tuần trước/Tuần sau, activity chips) were invisible (`qa2-09` before, `qa2-10` after). Both cards now use a white surface with a border. The same Field/Chips-on-canvas-Card pattern may exist on other screens; check them in the next pass.
+
+Observations (not fixed): after choosing an avatar the account page scrolls about 100pt so the preview sits partly under the header until pulled down; the profile card on Cá nhân shows a generic icon while the header shows the avatar. Tooling note: the macOS Vietnamese input method (OpenKey, Telex) rewrites synthetic key events ("ex" becomes a tilde e); typing `exx` yields `ex`.

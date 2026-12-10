@@ -350,7 +350,10 @@ export default function Schedule() {
   const current = thisMonday();
   const editingInList = !!editingId && sessions.some((x) => x.id === editingId);
   const form = (
-    <Card style={{ gap: 16 }}>
+    <Card
+      color={colors.white}
+      style={{ gap: 16, borderWidth: 1, borderColor: colors.line }}
+    >
       <Field
         label="Tên buổi học"
         value={draft.title}
@@ -434,7 +437,10 @@ export default function Schedule() {
   );
   return (
     <Detail title="Thời khóa biểu" auth>
-      <Card style={{ gap: 12 }}>
+      <Card
+        color={colors.white}
+        style={{ gap: 12, borderWidth: 1, borderColor: colors.line }}
+      >
         <Title small>{plan?.title || "Dành thời gian cho mục tiêu"}</Title>
         {!!plan?.summary && <Copy muted>{plan.summary}</Copy>}
         <Copy muted>

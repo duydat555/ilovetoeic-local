@@ -204,6 +204,18 @@ jobs:
           ditto -c -k --keepParent \
             "build/sim/Build/Products/Release-iphonesimulator/${SCHEME}.app" \
             "../dist/ILOVETOEIC-${VERSION}-ios-simulator.zip"
+      - name: Build unsigned IPA (device build, no signing)
+        run: |
+          set -euo pipefail
+          # Unsigned archive for real devices. It cannot be installed directly:
+          # re-sign it with Sideloadly / AltStore / TrollStore (own Apple ID).
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath build/App.xcarchive CODE_SIGNING_ALLOWED=NO archive | tail -40
+          APP="build/App.xcarchive/Products/Applications/${SCHEME}.app"
+          rm -rf build/UnsignedPayload && mkdir -p build/UnsignedPayload/Payload ../dist
+          cp -R "$APP" build/UnsignedPayload/Payload/
+          (cd build/UnsignedPayload && zip -qry "../../../dist/ILOVETOEIC-${VERSION}-ios-unsigned.ipa" Payload)
       - name: Build signed IPA (if signing secrets are configured)
         env:
           P12_B64: ${{ secrets.IOS_DIST_P12_BASE64 }}
@@ -236,9 +248,7 @@ jobs:
 
           # Archive unsigned (avoids per-target signing settings on CocoaPods targets),
           # then sign the app bundle with the provided identity and profile.
-          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' \
-            -archivePath build/App.xcarchive CODE_SIGNING_ALLOWED=NO archive | tail -40
+          # The unsigned step above already produced build/App.xcarchive.
           APP="build/App.xcarchive/Products/Applications/${SCHEME}.app"
           cp "$PROFILE" "$APP/embedded.mobileprovision"
           if [ -d "$APP/Frameworks" ]; then
@@ -291,11 +301,12 @@ jobs:
         run: |
           set -euo pipefail
           cat > notes.md <<EOF
-          Bản cài đặt ứng dụng học viên ILOVETOEIC ${VERSION} (build ${{ needs.prepare.outputs.build }}).
+          Phiên bản ${VERSION} (build ${{ needs.prepare.outputs.build }}).
 
           - **Android**: tải file \`.apk\` và cài trực tiếp (bật "Cài ứng dụng không rõ nguồn gốc").
           - **iOS Simulator**: giải nén \`-ios-simulator.zip\` rồi kéo \`ILOVETOEIC.app\` vào Simulator (hoặc \`xcrun simctl install booted ILOVETOEIC.app\`).
-          - **iOS thiết bị thật**: file \`.ipa\` chỉ có khi đã cấu hình chứng chỉ ký; chỉ cài được trên máy có trong provisioning profile.
+          - **iOS thiết bị thật (không ký)**: tải \`-ios-unsigned.ipa\`. File chưa ký nên không cài trực tiếp được; dùng Sideloadly, AltStore hoặc TrollStore để ký lại bằng Apple ID của bạn rồi cài (Apple ID miễn phí: hết hạn sau 7 ngày).
+          - **iOS đã ký**: file \`-ios.ipa\` chỉ có khi đã cấu hình chứng chỉ ký.
 
           Máy chủ API: ${API_URL:-mặc định local (127.0.0.1 / 10.0.2.2 cổng 8000)}. Bản này chỉ kết nối máy chủ phát triển (mạng nội bộ hoặc đường hầm Tailscale *.ts.net), không kết nối production.
           EOF
@@ -303,6 +314,6 @@ jobs:
           [ "$PRERELEASE" = "true" ] && FLAGS+=(--prerelease)
           gh release create "$TAG" dist/* \
             --target "$GITHUB_SHA" \
-            --title "ILOVETOEIC mobile ${VERSION}" \
+            --title "${VERSION}" \
             --notes-file notes.md \
             "${FLAGS[@]}"

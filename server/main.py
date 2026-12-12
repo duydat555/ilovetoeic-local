@@ -27,6 +27,7 @@ from app.routers import (
     exam_notes,
     system_vocabulary,
     listening,
+    listening_admin,
     study_time,
     gamification,
     announcements,
@@ -41,6 +42,7 @@ from app.routers import (
 )
 
 from app.routers import ai_assistant
+from app.routers import shadowing
 
 from contextlib import asynccontextmanager
 import asyncio
@@ -115,6 +117,7 @@ app.include_router(ranking.router)
 app.include_router(notifications.router)
 app.include_router(community_chat.router)
 app.include_router(listening.router)
+app.include_router(listening_admin.router)
 app.include_router(study_time.router)
 app.include_router(gamification.router)
 app.include_router(announcements.router)
@@ -127,6 +130,7 @@ app.include_router(placement.router)
 app.include_router(studio.router)
 app.include_router(schedule.router)
 app.include_router(ai_assistant.router)
+app.include_router(shadowing.router)
 
 
 

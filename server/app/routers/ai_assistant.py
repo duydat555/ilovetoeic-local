@@ -17,7 +17,7 @@ import time
 import uuid
 from typing import Any, AsyncIterator, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -450,3 +450,31 @@ def rename_conversation(conversation_id: str, req: RenameRequest, user=Depends(g
     db.execute("UPDATE ai_conversations SET summary = ? WHERE id = ? AND user_id = ? AND mode = 'chat'",
                (json.dumps({"title": title}, ensure_ascii=False), conversation_id, user["id"]))
     return {"success": True, "data": {"id": conversation_id, "title": title}}
+
+
+# ----------------------------------------------------------------------------- microphone (speech to text)
+TRANSCRIBE_MAX_BYTES = 60 * 16000 * 2
+TRANSCRIBE_MIN_BYTES = int(0.2 * 16000 * 2)
+
+
+@router.post("/transcribe")
+async def transcribe(request: Request, language: str = Query("auto", pattern="^(en|vi|auto)$"),
+                     user=Depends(get_current_user)):
+    """Body: raw 16 kHz mono PCM16 (0.2-60 s). Returns {text, language} for the Composer's microphone button."""
+    _allowed(user)
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > TRANSCRIBE_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Bản ghi âm quá dài (tối đa 60 giây).")
+    pcm = await request.body()
+    if len(pcm) > TRANSCRIBE_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Bản ghi âm quá dài (tối đa 60 giây).")
+    if len(pcm) < TRANSCRIBE_MIN_BYTES:
+        raise HTTPException(status_code=422, detail="Bản ghi âm quá ngắn, hãy thử lại.")
+    pcm = pcm[: len(pcm) - len(pcm) % 2]
+    # ai-service `/stt/transcribe` only knows en|vi (anything else becomes en): "auto" sends no parameter.
+    params = {"language": language}
+    try:
+        result = await ai_router.post_audio("/stt/transcribe", pcm, params, timeout=60.0)
+    except AiTaskError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message)
+    return {"text": str(result.get("text") or "").strip(), "language": str(result.get("language") or language)}

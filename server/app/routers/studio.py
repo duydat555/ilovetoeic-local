@@ -6,13 +6,14 @@ Heavy work (transcription, translation, question generation) runs in a backgroun
 from __future__ import annotations
 
 import asyncio
+import base64
 import ipaddress
 import json
 import re
 import shutil
 import socket
 import uuid
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -35,7 +36,10 @@ MAX_URL_SECONDS = 3600
 MAX_SEGMENTS = 400
 ENRICH_BATCH = 6
 QUESTION_BATCH = 4
+MAX_TIMING_WORDS = 120
 _ID = re.compile(r"^[0-9a-f-]{36}$")
+_YT_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+_YT_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"}
 _background: set = set()
 
 
@@ -45,10 +49,90 @@ def _too_similar(a: str, b: str, threshold: float = 0.6) -> bool:
     return bool(wa and wb) and len(wa & wb) / len(wa | wb) >= threshold
 
 
+def youtube_id(raw: Any) -> Optional[str]:
+    """The 11-char id of a YouTube watch / youtu.be / shorts / embed link, else None (other hosts never match)."""
+    if not isinstance(raw, str):
+        return None
+    try:
+        parts = urlparse(raw.strip())
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return None
+    host, path = parts.hostname.lower(), parts.path
+    candidate = None
+    if host in ("youtu.be", "www.youtu.be"):
+        candidate = path.lstrip("/").split("/")[0]
+    elif host in _YT_HOSTS:
+        if path.rstrip("/") == "/watch":
+            values = parse_qs(parts.query).get("v") or []
+            candidate = values[0] if values else None
+        else:
+            match = re.match(r"^/(?:shorts|embed|live|v)/([^/?#]+)", path)
+            candidate = match.group(1) if match else None
+    return candidate if candidate and _YT_ID.match(candidate) else None
+
+
+def canonical_youtube_url(raw: Any) -> Optional[str]:
+    vid = youtube_id(raw)
+    return f"https://www.youtube.com/watch?v={vid}" if vid else None
+
+
 def _spawn(coro) -> None:
     task = asyncio.create_task(coro)
     _background.add(task)
     task.add_done_callback(_background.discard)
+
+
+# ----------------------------------------------------------------------------- cover image (thumbnail)
+COVER_EXT = {".jpg", ".jpeg", ".png", ".webp"}
+MAX_COVER_BYTES = 4 * 1024 * 1024
+
+
+def sniff_image_ext(raw: bytes) -> Optional[str]:
+    """The real type of an uploaded picture from its first bytes (never from the client's file name)."""
+    if raw[:3] == b"\xff\xd8\xff":
+        return ".jpg"
+    if raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return ".png"
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+def _save_cover(project_id: str, raw: bytes, ext: str) -> str:
+    """Write the project's cover next to its media (replacing an older one) and return its media path."""
+    folder = STUDIO_DIR / project_id
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob("cover.*"):
+        old.unlink(missing_ok=True)
+    (folder / f"cover{ext}").write_bytes(raw)
+    return f"studio/{project_id}/cover{ext}"
+
+
+def _fetch_youtube_cover(info: dict) -> Optional[bytes]:
+    """Blocking: the picture YouTube shows for the video. Only https images of YouTube's own image hosts are fetched."""
+    import urllib.request
+    candidates = [f"https://i.ytimg.com/vi/{info['id']}/hqdefault.jpg"] if info.get("id") and _YT_ID.match(str(info["id"])) else []
+    if isinstance(info.get("thumbnail"), str):
+        candidates.append(info["thumbnail"])
+    for url in candidates:
+        host = urlparse(url).hostname or ""
+        if urlparse(url).scheme != "https" or not (host == "ytimg.com" or host.endswith(".ytimg.com")):
+            continue
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=15) as resp:
+                raw = resp.read(MAX_COVER_BYTES + 1)
+        except Exception:
+            continue
+        if len(raw) <= MAX_COVER_BYTES and sniff_image_ext(raw):
+            return raw
+    return None
+
+
+def _cover_url(row: dict, data: dict) -> Optional[str]:
+    path = data.get("cover_path")
+    return f"/media/{path}" if path else None
 
 
 # ----------------------------------------------------------------------------- storage helpers
@@ -68,8 +152,11 @@ def _present(row: dict, with_data: bool = True) -> dict:
         "mediaUrl": f"/media/{row['media_path']}" if row["media_path"] else None, "publishedRef": row["published_ref"],
         "updatedAt": row["updated_at"].isoformat() if hasattr(row["updated_at"], "isoformat") else str(row["updated_at"]),
     }
+    data = json.loads(row["data"]) if row["data"] else {}
+    out["coverUrl"] = _cover_url(row, data)
+    out["sourceVideoUrl"] = data.get("source_video_url")
     if with_data:
-        out["data"] = json.loads(row["data"]) if row["data"] else {}
+        out["data"] = data
     return out
 
 
@@ -100,6 +187,30 @@ def _create(user_id: str, kind: str, title: str, media_path: Optional[str] = Non
 
 
 # ----------------------------------------------------------------------------- validation of editor data
+def clean_timings(raw: Any, start: float, end: float) -> List[dict]:
+    """Per-word timings [{word,start,end}] (absolute seconds) of one sentence: monotonic and inside [start, end].
+    Anything unusable (not a list, too many words, empty) gives [] so a sentence never carries half-broken karaoke."""
+    if not isinstance(raw, list) or not raw or len(raw) > MAX_TIMING_WORDS:
+        return []
+    out: List[dict] = []
+    cursor = start
+    for item in raw:
+        if not isinstance(item, dict):
+            return []
+        word = re.sub(r"\s+", " ", str(item.get("word") or "")).strip()[:40]
+        try:
+            w_start, w_end = float(item.get("start")), float(item.get("end"))
+        except (TypeError, ValueError):
+            return []
+        if not word:
+            continue
+        w_start = min(max(w_start, cursor, start), end)
+        w_end = min(max(w_end, w_start), end)
+        out.append({"word": word, "start": round(w_start, 3), "end": round(w_end, 3)})
+        cursor = w_start
+    return out
+
+
 def clean_segments(raw: Any) -> List[dict]:
     if not isinstance(raw, list) or len(raw) > MAX_SEGMENTS:
         raise HTTPException(status_code=422, detail=f"Cần danh sách tối đa {MAX_SEGMENTS} câu.")
@@ -114,9 +225,13 @@ def clean_segments(raw: Any) -> List[dict]:
         if start < 0 or end <= start:
             raise HTTPException(status_code=422, detail=f"Câu {n + 1}: thời gian kết thúc phải sau thời gian bắt đầu.")
         words = [str(w).strip()[:40] for w in (item.get("words") or []) if str(w).strip()][:8]
-        out.append({"id": str(item.get("id") or f"s{n + 1}")[:20], "start": start, "end": end,
-                    "text": str(item.get("text") or "").strip()[:600],
-                    "translation": str(item.get("translation") or "").strip()[:900], "words": words})
+        segment = {"id": str(item.get("id") or f"s{n + 1}")[:20], "start": start, "end": end,
+                   "text": str(item.get("text") or "").strip()[:600],
+                   "translation": str(item.get("translation") or "").strip()[:900], "words": words}
+        timings = clean_timings(item.get("timings"), start, end)  # `words` = words to fill; `timings` = per-word karaoke times
+        if timings:
+            segment["timings"] = timings
+        out.append(segment)
     return sorted(out, key=lambda s: s["start"])
 
 
@@ -159,16 +274,28 @@ async def _enrich(segments: List[dict], ids: Optional[List[str]] = None, progres
     return failed
 
 
-async def _process_media(project_id: str, path: Path, ext: str, language: str) -> None:
+async def _process_media(project_id: str, path: Path, ext: str, language: str, extra: Optional[dict] = None) -> None:
     try:
         raw = await asyncio.to_thread(path.read_bytes)
         found = await ai_router.request("/media/transcribe", content=raw, params={"language": language, "suffix": ext}, timeout=1800.0)
-        segments = [{"id": f"s{n + 1}", "start": s["start"], "end": s["end"], "text": s["text"], "translation": "", "words": []}
-                    for n, s in enumerate(found.get("segments", []))][:MAX_SEGMENTS]
+        segments = []
+        for n, s in enumerate(found.get("segments", [])[:MAX_SEGMENTS]):
+            segment = {"id": f"s{n + 1}", "start": s["start"], "end": s["end"], "text": s["text"], "translation": "", "words": []}
+            timings = clean_timings(s.get("words"), float(s["start"]), float(s["end"]))
+            if timings:
+                segment["timings"] = timings
+            segments.append(segment)
         if not segments:
             raise AiTaskError(422, "Không nghe thấy lời nói nào trong file này.")
         data = {"segments": segments, "language": found.get("language", language),
-                "settings": {"part": "Part 3", "difficulty": "medium"}}
+                "settings": {"part": "Part 3", "difficulty": "medium"}, **(extra or {})}
+        if not data.get("cover_path") and found.get("thumbnail"):  # a frame of the video, made by the AI service
+            try:
+                raw_cover = base64.b64decode(found["thumbnail"], validate=True)
+                if len(raw_cover) <= MAX_COVER_BYTES and sniff_image_ext(raw_cover):
+                    data["cover_path"] = _save_cover(project_id, raw_cover, ".jpg")
+            except ValueError:
+                pass
         _update(project_id, data=data, duration=found.get("duration"), progress=35)
         failed = await _enrich(segments, progress=lambda f: _update(project_id, progress=35 + int(f * 63)))
         _update(project_id, data=data, status="ready", progress=100,
@@ -258,6 +385,41 @@ async def upload(request: Request, filename: str = Query(min_length=1, max_lengt
     return _present(_row(project_id), with_data=False)
 
 
+@router.put("/projects/{project_id}/cover")
+async def upload_cover(project_id: str, request: Request, user=Depends(require_admin)):
+    """Body: a JPG, PNG or WebP picture (max 4 MB) that becomes the lesson's thumbnail. The type is read from the bytes."""
+    row = _row(project_id)
+    if row["kind"] != "listening":
+        raise HTTPException(status_code=409, detail="Chỉ bộ luyện nghe mới có ảnh bìa.")
+    if row["status"] == "published":
+        raise HTTPException(status_code=409, detail="Bộ đã xuất bản, không đổi ảnh bìa ở đây.")
+    raw = b""
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > MAX_COVER_BYTES:
+            raise HTTPException(status_code=413, detail="Ảnh lớn hơn 4 MB.")
+    ext = sniff_image_ext(raw)
+    if not ext:
+        raise HTTPException(status_code=422, detail="Chỉ nhận ảnh JPG, PNG hoặc WebP.")
+    data = json.loads(row["data"] or "{}")
+    data["cover_path"] = await asyncio.to_thread(_save_cover, project_id, raw, ext)
+    _update(project_id, data=data)
+    return _present(_row(project_id))
+
+
+@router.delete("/projects/{project_id}/cover")
+def remove_cover(project_id: str, user=Depends(require_admin)):
+    row = _row(project_id)
+    if row["status"] == "published":
+        raise HTTPException(status_code=409, detail="Bộ đã xuất bản, không đổi ảnh bìa ở đây.")
+    data = json.loads(row["data"] or "{}")
+    for old in (STUDIO_DIR / project_id).glob("cover.*"):
+        old.unlink(missing_ok=True)
+    if data.pop("cover_path", None):
+        _update(project_id, data=data)
+    return _present(_row(project_id))
+
+
 # ----------------------------------------------------------------------------- import from a link
 def _check_public_url(raw: str) -> str:
     """Only http(s) links to public hosts: the server must not be usable to fetch things on its own network."""
@@ -328,7 +490,14 @@ async def _import_url(project_id: str, url: str, language: str, title: str) -> N
         _update(project_id, media_path=f"studio/{project_id}/{target.name}", media_type="video" if ext in VIDEO_EXT else "audio", progress=30)
         if not title and info.get("title"):
             _update(project_id, title=str(info["title"])[:255])
-        await _process_media(project_id, target, ext, language)
+        # A YouTube link keeps its video for the learners; only the audio is downloaded here (to transcribe and as fallback).
+        source_video = canonical_youtube_url(url)
+        extra: Dict[str, Any] = {"source_video_url": source_video} if source_video else {}
+        if source_video:
+            cover = await asyncio.to_thread(_fetch_youtube_cover, {**info, "id": youtube_id(url) or info.get("id")})
+            if cover:
+                extra["cover_path"] = _save_cover(project_id, cover, ".jpg")
+        await _process_media(project_id, target, ext, language, extra or None)
     except AiTaskError as exc:
         _update(project_id, status="failed", error=exc.message[:480])
         shutil.rmtree(folder, ignore_errors=True)
@@ -383,7 +552,16 @@ def save_project(project_id: str, req: SaveRequest, user=Depends(require_admin))
         raise HTTPException(status_code=409, detail="Dự án đang được AI xử lý, hãy chờ xong.")
     old = json.loads(row["data"]) if row["data"] else {}
     if row["kind"] == "listening":
-        data = {**old, "segments": clean_segments(req.data.get("segments")),
+        segments = clean_segments(req.data.get("segments"))
+        # Timings come only from the stored draft and only for sentences whose text and bounds are untouched:
+        # an edited sentence loses them so stale karaoke is never published (the backfill can recreate them).
+        known = {(o["start"], o["end"], o["text"]): o.get("timings") for o in clean_segments(old.get("segments") or [])}
+        for seg in segments:
+            seg.pop("timings", None)
+            kept = known.get((seg["start"], seg["end"], seg["text"]))
+            if kept:
+                seg["timings"] = kept
+        data = {**old, "segments": segments,
                 "settings": {**(old.get("settings") or {}), **{k: v for k, v in (req.data.get("settings") or {}).items()
                                                                 if k in ("part", "difficulty", "category_id")}}}
     else:
@@ -489,28 +667,36 @@ def _publish_listening(row: dict, data: dict, req: PublishListening) -> str:
         raise HTTPException(status_code=422, detail="Danh mục không tồn tại.")
     set_id = f"studio-{row['id'][:8]}"
     media = f"/media/{row['media_path']}"
-    # The learners' player only knows YouTube links and plain audio, not a direct video file. A video upload is therefore
-    # published as audio-only: the same file is used and its sound track plays, but the set is not marked as having video.
+    # YouTube link: the player takes the id and seeks with start/end; the downloaded audio stays as the fallback.
+    # Uploaded video file: the player plays the file itself (`video_source_type='file'`, sentences point at the same file).
+    # Audio uploads stay audio-only. The cover (a frame of the video / YouTube's picture / one the admin uploaded) is
+    # the thumbnail in the library.
+    youtube_url = canonical_youtube_url(data.get("source_video_url"))
+    file_video = row.get("media_type") == "video" and not youtube_url
+    video_url = youtube_url or (media if file_video else None)
+    source_type = "youtube" if youtube_url else ("file" if file_video else "audio_only")
+    cover = f"/media/{data['cover_path']}" if data.get("cover_path") else None
     with db.transaction() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
                 """
                 INSERT INTO listening_sets (id, category_id, title, description, part, difficulty, is_pro, has_video,
-                                            video_source_type, sentence_count, order_index)
-                VALUES (%s, %s, %s, %s, %s, %s, 0, %s, %s, %s, 9999)
+                                            video_source_type, cover_image, sentence_count, order_index)
+                VALUES (%s, %s, %s, %s, %s, %s, 0, %s, %s, %s, %s, 9999)
                 """,
                 (set_id, req.category_id, req.title, "Tạo bằng AI Content Studio", req.part, req.difficulty,
-                 0, "audio_only", len(segments)),
+                 1 if video_url else 0, source_type, cover, len(segments)),
             )
             for n, s in enumerate(segments, 1):
                 cursor.execute(
                     """
                     INSERT INTO listening_sentences (id, set_id, order_index, audio_url, video_url, start_time, end_time,
-                                                     text, words_to_fill, translation_vi)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                                     text, words_to_fill, translation_vi, words)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
-                    (f"{set_id}-{n}", set_id, n, media, None, s["start"], s["end"], s["text"],
-                     json.dumps(s["words"], ensure_ascii=False), s["translation"]),
+                    (f"{set_id}-{n}", set_id, n, media, video_url, s["start"], s["end"], s["text"],
+                     json.dumps(s["words"], ensure_ascii=False), s["translation"],
+                     json.dumps(s["timings"], ensure_ascii=False) if s.get("timings") else None),
                 )
     return set_id
 

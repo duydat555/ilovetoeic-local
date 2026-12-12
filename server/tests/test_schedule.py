@@ -120,8 +120,18 @@ class MiscTests(unittest.TestCase):
     def test_links(self):
         self.assertEqual(sch.activity_link("practice_level", 5, 2), "/practice-by-level?part=5&level=2")
         self.assertEqual(sch.activity_link("flashcards", None, None), "/ai-flashcards")
-        self.assertEqual(sch.activity_link("writing", None, None), "/ai-practice")
+        self.assertEqual(sch.activity_link("writing", None, None), "/assistant")
         self.assertEqual(sch.activity_link("custom", None, None), "/schedule")
+
+    def test_auto_complete_speaking_dates(self):
+        sessions = [
+            {"id": "v", "date": "2026-11-10", "activity": "voice", "part": None, "status": "planned"},
+            {"id": "s", "date": "2026-11-10", "activity": "speaking", "part": None, "status": "planned"},
+            {"id": "future", "date": "2026-11-12", "activity": "voice", "part": None, "status": "planned"},
+            {"id": "writing", "date": "2026-11-10", "activity": "writing", "part": None, "status": "planned"},
+        ]
+        self.assertEqual(sch.auto_complete(sessions, {}, [], today=TODAY, speaking_dates=[D(2026, 11, 10)]), ["v", "s"])
+        self.assertEqual(sch.auto_complete(sessions, {}, [], today=TODAY), [])
 
     def test_auto_complete(self):
         sessions = [
@@ -290,6 +300,34 @@ class SessionRouteTests(RouterBase):
         self.assertIsNone(data["activePlan"])
         self.assertFalse(data["suggestAdjust"])
         self.assertIn("auto_completed = 1", self.db.execute.call_args[0][0])
+
+    def test_week_listening_session_completes_from_progress(self):
+        listen = row(id="l1", session_date=D(2026, 11, 9), activity="listening", title="Luyện nghe")
+
+        def fetch_all(sql, params=(), use_cache=True):
+            if "FROM study_sessions" in sql:
+                return [listen] if params[1] == D(2026, 11, 9) else []
+            if "user_listening_progress" in sql:
+                return [{"d": D(2026, 11, 9), "shadow": 0}]
+            return []
+
+        self.db.fetch_all.side_effect = fetch_all
+        s = self.client.get("/api/v1/schedule/week?start=2026-11-10").json()["sessions"][0]
+        self.assertEqual((s["status"], s["autoCompleted"]), ("done", True))
+
+    def test_week_listening_progress_error_is_harmless(self):
+        listen = row(id="l1", session_date=D(2026, 11, 9), activity="listening", title="Luyện nghe")
+
+        def fetch_all(sql, params=(), use_cache=True):
+            if "FROM study_sessions" in sql:
+                return [listen] if params[1] == D(2026, 11, 9) else []
+            if "user_listening_progress" in sql:
+                raise RuntimeError("boom")
+            return []
+
+        self.db.fetch_all.side_effect = fetch_all
+        r = self.client.get("/api/v1/schedule/week?start=2026-11-10")
+        self.assertEqual((r.status_code, r.json()["sessions"][0]["status"]), (200, "planned"))
 
     def test_week_suggest_adjust(self):
         prev = [row(id=f"p{i}", session_date=D(2026, 11, 3), status="done" if i == 0 else "planned") for i in range(4)]

@@ -3,6 +3,7 @@ import asyncio
 import importlib
 import json
 import sys
+import time
 import types
 import unittest
 from pathlib import Path
@@ -208,6 +209,40 @@ class AiVoiceRelayTests(unittest.TestCase):
                                                     {"role": "assistant", "content": "Hi there."}])
         self.assertEqual(self.saved[0]["label"], "Mac")
 
+    def test_conversation_id_merge_through_relay(self):
+        cid = "11111111-2222-3333-4444-555555555555"
+        saved_settings = []
+        up = FakeUpstream([
+            {"type": "transcript", "final": True, "text": "Hello", "lang": "en", "source": "voice"},
+            {"type": "assistant_delta", "text": "Hi there.", "seq": 0},
+            {"type": "summary", "turns": 1, "mistakes": [], "new_words": [], "tip": "", "report": {"x": 1}},
+        ])
+        self.upstreams["primary"] = up
+
+        def fake_save(user_id, settings, label, started, summary, history):
+            saved_settings.append(settings)
+            return settings.get("conversation_id")
+
+        with patch.object(self.ai_voice, "_save_conversation", fake_save), \
+                patch.object(self.ai_voice, "_owned_chat_id", lambda uid, c: c if uid == "u1" else None):
+            with self.client.websocket_connect("/api/v1/ai/voice/ws") as ws:
+                ws.send_text(self.start_frame(conversation_id=cid))
+                events, _ = self.read_until(ws, "summary")
+        self.assertEqual(events[-1]["conversationId"], cid)
+        self.assertNotIn("conversation_id", json.loads(up.sent[0])["settings"])
+
+    def test_foreign_conversation_id_is_ignored(self):
+        cid = "11111111-2222-3333-4444-555555555555"
+        self.upstreams["primary"] = FakeUpstream([
+            {"type": "transcript", "final": True, "text": "Hello", "lang": "en", "source": "voice"},
+            {"type": "summary", "turns": 1, "mistakes": [], "new_words": [], "tip": ""}])
+        with patch.object(self.ai_voice, "_owned_chat_id", lambda uid, c: None):
+            with self.client.websocket_connect("/api/v1/ai/voice/ws") as ws:
+                ws.send_text(self.start_frame(conversation_id=cid))
+                events, _ = self.read_until(ws, "summary")
+        self.assertNotIn("conversation_id", self.saved[0]["settings"])
+        self.assertEqual(events[-1]["conversationId"], "conv-1")
+
     def test_client_cannot_inject_a_second_start(self):
         up = FakeUpstream([], hold=True)
         self.upstreams["primary"] = up
@@ -252,6 +287,74 @@ class AiVoiceRelayTests(unittest.TestCase):
         self.assertEqual(events[-1]["code"], "ai_unavailable")
 
 
+class ConversationMergeTests(unittest.TestCase):
+    CID = "11111111-2222-3333-4444-555555555555"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.modules_patch = patch.dict(sys.modules, {
+            "app.db": types.SimpleNamespace(db=MagicMock()),
+            "app.services.cache_service": types.SimpleNamespace(cache_service=MagicMock())})
+        cls.modules_patch.start()
+        cls.mod = importlib.import_module("app.routers.ai_voice")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.modules_patch.stop()
+
+    def setUp(self):
+        self.db = MagicMock()
+        patcher = patch.object(self.mod, "db", self.db)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.history = [{"role": "assistant", "content": "Hi"}, {"role": "user", "content": "Hello"},
+                        {"role": "assistant", "content": "Welcome"}, {"role": "user", "content": "Bye"}]
+
+    def fetch_one(self, owned=True, last=5):
+        def fn(sql, params=(), use_cache=True):
+            if "MAX(seq)" in sql:
+                return {"last": last}
+            return {"id": params[0]} if owned else None
+        return fn
+
+    def test_clean_settings_accepts_only_uuid(self):
+        ok = self.mod._clean_settings({"conversation_id": self.CID.upper()}, "An")
+        self.assertEqual(ok["conversation_id"], self.CID)
+        for bad in ("x", "", 5, None, self.CID + "0"):
+            self.assertNotIn("conversation_id", self.mod._clean_settings({"conversation_id": bad}, "An"))
+
+    def test_appends_with_seq_continuity_and_updates_counters(self):
+        self.db.fetch_one.side_effect = self.fetch_one(last=5)
+        out = self.mod._save_conversation("u1", {"conversation_id": self.CID, "mode": "speaking"}, "Mac",
+                                          time.monotonic() - 30, None, self.history)
+        self.assertEqual(out, self.CID)
+        rows = self.db.executemany.call_args[0][1]
+        self.assertEqual([r[1] for r in rows], [6, 7, 8, 9])
+        self.assertTrue(all(r[0] == self.CID for r in rows))
+        sql, params = self.db.execute.call_args[0]
+        self.assertIn("turns = turns + ?", sql)
+        self.assertNotIn("INSERT INTO ai_conversations", sql)
+        self.assertEqual((params[0], params[1] >= 30, params[2:]), (2, True, (self.CID, "u1")))
+        self.assertNotIn("SET mode", sql)
+
+    def test_empty_conversation_starts_at_zero(self):
+        self.db.fetch_one.side_effect = self.fetch_one(last=-1)
+        self.mod._save_conversation("u1", {"conversation_id": self.CID}, "Mac", time.monotonic(), None, self.history)
+        self.assertEqual([r[1] for r in self.db.executemany.call_args[0][1]], [0, 1, 2, 3])
+
+    def test_foreign_conversation_falls_back_to_new_row(self):
+        self.db.fetch_one.side_effect = self.fetch_one(owned=False)
+        out = self.mod._save_conversation("u1", {"conversation_id": self.CID, "mode": "speaking"}, "Mac",
+                                          time.monotonic(), None, self.history)
+        self.assertNotEqual(out, self.CID)
+        self.assertIn("INSERT INTO ai_conversations", self.db.execute.call_args[0][0])
+
+    def test_no_learner_turns_saves_nothing(self):
+        self.assertIsNone(self.mod._save_conversation("u1", {"conversation_id": self.CID}, "Mac", time.monotonic(),
+                                                      None, [{"role": "assistant", "content": "Hi"}]))
+        self.db.executemany.assert_not_called()
+
+
 class SettingsCleaningTests(unittest.TestCase):
     def test_clean_settings_whitelists_values(self):
         with patch.dict(sys.modules, {"app.db": types.SimpleNamespace(db=MagicMock()),
@@ -263,6 +366,14 @@ class SettingsCleaningTests(unittest.TestCase):
         self.assertEqual(cleaned["voices"], {"en": "af"})
         self.assertNotIn("history", cleaned)
         self.assertIn("AB", cleaned["user_brief"])
+
+    def test_hub_fields_are_dropped(self):
+        with patch.dict(sys.modules, {"app.db": types.SimpleNamespace(db=MagicMock()),
+                                      "app.services.cache_service": types.SimpleNamespace(cache_service=MagicMock())}):
+            mod = importlib.import_module("app.routers.ai_voice")
+            cleaned = mod._clean_settings({"kind": "mission", "ref": "hotel", "plan": {"goals": []}}, "An")
+        for key in ("kind", "ref", "plan"):
+            self.assertNotIn(key, cleaned)
 
     def test_hot_tempered_persona_and_pronunciation_switch_are_accepted_but_only_as_booleans(self):
         with patch.dict(sys.modules, {"app.db": types.SimpleNamespace(db=MagicMock()),

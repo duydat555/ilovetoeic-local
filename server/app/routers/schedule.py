@@ -133,7 +133,7 @@ def _insert_params(user_id: str, plan_id: Optional[str], s: dict) -> tuple:
 def _auto_complete_week(user_id: str, sessions: List[dict], start: dt.date, end: dt.date) -> List[dict]:
     today = today_vn()
     candidates = [s for s in sessions if s["status"] == "planned" and s["date"] <= today.isoformat()
-                  and s["activity"] in ("practice_level", "flashcards")]
+                  and s["activity"] in ("practice_level", "flashcards", "voice", "speaking", "listening")]
     if not candidates:
         return sessions
     nxt = end + dt.timedelta(days=1)
@@ -155,7 +155,21 @@ def _auto_complete_week(user_id: str, sessions: List[dict], start: dt.date, end:
         reviews = [r["d"] for r in rows]
     except Exception:
         logger.warning("schedule: could not read flashcard reviews", exc_info=True)
-    done = sch.auto_complete(candidates, counts, reviews, today)
+    spoke: List[Any] = []
+    listened: List[Any] = []
+    if any(s["activity"] in ("listening", "speaking") for s in candidates):
+        try:   # last_studied_at is stored in UTC; shift to Vietnam time. Shadowing days also count as speaking.
+            rows = db.fetch_all(
+                "SELECT DATE(DATE_ADD(last_studied_at, INTERVAL 7 HOUR)) AS d, "
+                "MAX(mode = 'shadowing') AS shadow FROM user_listening_progress "
+                "WHERE user_id = ? AND last_studied_at >= DATE_SUB(?, INTERVAL 7 HOUR) "
+                "AND last_studied_at < DATE_SUB(?, INTERVAL 7 HOUR) GROUP BY DATE(DATE_ADD(last_studied_at, INTERVAL 7 HOUR))",
+                (user_id, start, nxt), use_cache=False)
+            listened = [r["d"] for r in rows]
+            spoke = list(spoke) + [r["d"] for r in rows if r.get("shadow")]
+        except Exception:
+            logger.warning("schedule: could not read listening progress", exc_info=True)
+    done = sch.auto_complete(candidates, counts, reviews, today, spoke, listened)
     if not done:
         return sessions
     marks = ", ".join(["?"] * len(done))

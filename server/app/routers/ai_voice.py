@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import time
 import uuid
@@ -25,10 +26,13 @@ from app.services.ai_client import AiEndpoint, ai_router
 
 router = APIRouter(prefix="/api/v1/ai", tags=["Local AI"])
 
+logger = logging.getLogger(__name__)
+
 AUTH_TIMEOUT_SECONDS = 8
 MODES = {"assistant", "speaking", "roleplay", "examiner"}
 PERSONAS = {"friendly", "strict", "humorous", "colleague", "hot_tempered"}
 _active_users: set = set()
+_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -49,9 +53,13 @@ def _clean_settings(raw: Any, display_name: str) -> Dict[str, Any]:
         settings["voices"] = {k: str(v)[:60] for k, v in voices.items() if k in ("en", "vi")}
     if isinstance(raw.get("scenario"), str):
         settings["scenario"] = raw["scenario"][:400]
+    cid = raw.get("conversation_id")
+    if isinstance(cid, str) and _UUID_RE.match(cid.strip()):   # ownership is checked against the DB in voice_ws
+        settings["conversation_id"] = cid.strip().lower()
     name = re.sub(r"[\x00-\x1f]", "", display_name or "").strip()[:60]
-    settings["user_brief"] = f"The learner's name is {name}. They are preparing for the TOEIC test." if name \
+    brief = f"The learner's name is {name}. They are preparing for the TOEIC test." if name \
         else "The learner is preparing for the TOEIC test."
+    settings["user_brief"] = brief
     return settings
 
 
@@ -67,11 +75,44 @@ def _ai_voice_allowed(user: dict) -> bool:
     return bool(global_flags().get("ai_voice"))
 
 
+def _owned_chat_id(user_id: str, conversation_id: Optional[str]) -> Optional[str]:
+    """The id when it is an existing assistant chat (mode 'chat') of this user, else None."""
+    if not conversation_id:
+        return None
+    row = db.fetch_one("SELECT id FROM ai_conversations WHERE id = ? AND user_id = ? AND mode = 'chat'",
+                       (conversation_id, user_id), use_cache=False)
+    return row["id"] if row else None
+
+
+def _append_to_conversation(conversation_id: str, user_id: str, started: float, history: List[dict],
+                            turns: int) -> Optional[str]:
+    """Voice session inside an open Assistant chat: add the messages after the existing ones, keep mode/summary."""
+    if not _owned_chat_id(user_id, conversation_id):
+        return None
+    row = db.fetch_one("SELECT COALESCE(MAX(seq), -1) AS last FROM ai_messages WHERE conversation_id = ?",
+                       (conversation_id,), use_cache=False)
+    base = int((row or {}).get("last", -1)) + 1
+    db.executemany(
+        "INSERT INTO ai_messages (conversation_id, seq, role, content) VALUES (?, ?, ?, ?)",
+        [(conversation_id, base + i, m["role"], m["content"][:4000]) for i, m in enumerate(history)],
+        invalidate_cache=False,
+    )
+    db.execute(
+        "UPDATE ai_conversations SET turns = turns + ?, duration_seconds = duration_seconds + ? "
+        "WHERE id = ? AND user_id = ? AND mode = 'chat'",
+        (turns, int(time.monotonic() - started), conversation_id, user_id), invalidate_cache=False)
+    return conversation_id
+
+
 def _save_conversation(user_id: str, settings: dict, server_label: str, started: float, summary: Optional[dict],
                        history: List[dict]) -> Optional[str]:
     turns = sum(1 for m in history if m["role"] == "user")
     if turns == 0:
         return None
+    if settings.get("conversation_id"):
+        merged = _append_to_conversation(settings["conversation_id"], user_id, started, history, turns)
+        if merged:
+            return merged
     conversation_id = str(uuid.uuid4())
     db.execute(
         """
@@ -141,7 +182,7 @@ class VoiceRelay:
             ai_router.mark_down(endpoint)
             return await self.open_upstream(exclude=endpoint.key) if exclude is None else False
         self.endpoint = endpoint
-        start_settings = dict(self.settings)
+        start_settings = {k: v for k, v in self.settings.items() if k != "conversation_id"}
         if self.history:
             self._flush_assistant()
             start_settings["history"] = self.history[-40:]
@@ -277,7 +318,16 @@ async def voice_ws(ws: WebSocket):
 
     _active_users.add(user["id"])
     try:
-        relay = VoiceRelay(ws, user, _clean_settings(first.get("settings"), user.get("full_name", "")))
+        raw_settings = first.get("settings")
+        settings = _clean_settings(raw_settings, user.get("full_name", ""))
+        if settings.get("conversation_id"):
+            try:
+                owned = await asyncio.to_thread(_owned_chat_id, user["id"], settings["conversation_id"])
+            except Exception:
+                owned = None
+            if not owned:
+                settings.pop("conversation_id", None)
+        relay = VoiceRelay(ws, user, settings)
         await relay.run()
     finally:
         _active_users.discard(user["id"])

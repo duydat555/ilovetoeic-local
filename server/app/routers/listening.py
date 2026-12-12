@@ -4,13 +4,14 @@ import random
 import re
 import time
 from typing import Any, Dict, List, Optional
-from datetime import datetime
+from datetime import datetime, timedelta, timezone, date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from app.db import db
-from app.security import get_current_user, get_optional_current_user
+from app.security import VIETNAM_TZ, get_current_user, get_optional_current_user, get_vietnam_today
+from app.services.xp_service import award_xp
 
 
 router = APIRouter(prefix="/api/v1/listening", tags=["Listening Practice"])
@@ -22,12 +23,14 @@ CATEGORIES_CACHE_TTL = 300  # 5 minutes
 
 class ProgressUpdateRequest(BaseModel):
     set_id: str
-    mode: str = "dictation"
-    sentence_id: str
+    mode: str = Field("dictation", pattern="^[a-z_]{1,30}$")
+    sentence_id: str = Field("", max_length=100)
     sentence_index: int = 0
     completed: bool = True
     score: int = 10
     hint_count: int = 0
+    # Gỡ một câu khỏi danh sách đã hoàn thành ("làm lại câu này"). `completed:false, score:0` KHÔNG kèm reset là lưu vị trí.
+    reset: bool = False
 
 
 class SaveNoteRequest(BaseModel):
@@ -39,6 +42,193 @@ class SaveNoteRequest(BaseModel):
 def check_is_pro_user(user: Optional[Dict[str, Any]]) -> bool:
     # Hệ thống mở khóa toàn bộ tính năng cho mọi người dùng
     return True
+
+
+
+# ---------------------------------------------------------------------------
+# Luyện nghe v2: phân loại bài, tiến độ 5 kỹ năng, "Ôn lại", tổng quan (docs/agents/listening-v2.md)
+# ---------------------------------------------------------------------------
+_ETS_ID_RE = re.compile(r"^set-\d+-t\d+-p(\d+)$")
+_ETS_ID_SQL = "^set-[0-9]+-t[0-9]+-p[0-9]+$"
+SHADOW_MODE = "shadowing"
+CHOOSE_MODES = ("mean_select", "word_select", "listen_check")
+SKILL_MODES = {"shadowing": ("shadowing",), "dictation": ("dictation",), "choose": CHOOSE_MODES,
+               "copy": ("transcribe",), "full": ("listen_full",)}
+WEAK_SHADOW_BELOW = 50      # thang 0-100
+WEAK_OTHER_BELOW = 5        # thang 1-10
+REVIEW_AFTER_DAYS = 2
+DAILY_GOAL = 20
+STREAK_LOOKBACK_DAYS = 365
+LIBRARY_KINDS = ("ets", "video", "podcast", "other")
+
+
+# Thumbnail of a lesson: its own cover, else (YouTube lessons published without one) the picture YouTube shows for the video.
+_YT_WATCH_RE = re.compile(r"^https://www\.youtube\.com/watch\?v=([A-Za-z0-9_-]{11})$")
+COVER_SQL = (
+    "COALESCE(NULLIF(s.cover_image, ''), CASE WHEN s.video_source_type = 'youtube' THEN "
+    "(SELECT ls.video_url FROM listening_sentences ls WHERE ls.set_id = s.id AND ls.video_url IS NOT NULL LIMIT 1) END)"
+)
+
+
+def cover_url(value: Any) -> str:
+    """`cover_image` as stored, or a YouTube watch link (from COVER_SQL) turned into YouTube's thumbnail address."""
+    text = str(value or "")
+    match = _YT_WATCH_RE.match(text)
+    return f"https://i.ytimg.com/vi/{match.group(1)}/hqdefault.jpg" if match else text
+
+
+def set_kind(set_id: str, has_video: Any) -> str:
+    if has_video:
+        return "video"
+    if str(set_id or "").startswith("studio-"):
+        return "podcast"
+    if _ETS_ID_RE.match(str(set_id or "")):
+        return "ets"
+    return "other"
+
+
+def set_part(set_id: str, part_col: Any) -> Optional[int]:
+    """Part 1-4 của bài ETS (ưu tiên id `set-<năm>-t<n>-p<m>`, rồi cột part). Bài Xưởng/khác: None."""
+    sid = str(set_id or "")
+    m = _ETS_ID_RE.match(sid)
+    if m:
+        n = int(m.group(1))
+        return n if 1 <= n <= 4 else None
+    if sid.startswith("studio-"):
+        return None
+    mm = re.search(r"([1-4])\s*$", str(part_col or ""))
+    return int(mm.group(1)) if mm else None
+
+
+def _json_obj(raw: Any, default: Any) -> Any:
+    if raw is None:
+        return default
+    if isinstance(raw, (dict, list)):
+        return raw
+    try:
+        val = json.loads(raw)
+    except (TypeError, ValueError):
+        return default
+    return val if isinstance(val, type(default)) else default
+
+
+def _as_utc(value: Any) -> Optional[datetime]:
+    """Datetime/ISO từ DB (UTC, không tz) -> datetime có tz UTC; hỏng -> None."""
+    if value is None or value == "":
+        return None
+    if not isinstance(value, datetime):
+        try:
+            value = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _vn_day(value: Any) -> Optional[date]:
+    dt = _as_utc(value)
+    return dt.astimezone(VIETNAM_TZ).date() if dt else None
+
+
+def _iso(value: Any) -> Optional[str]:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return str(value) if value else None
+
+
+def _entry_score(entry: Any) -> Optional[float]:
+    if not isinstance(entry, dict):
+        return None
+    try:
+        return float(entry.get("score"))
+    except (TypeError, ValueError):
+        return None
+
+
+def _weak_sentence_ids(mode: str, scores: Dict[str, Any]) -> set:
+    limit = WEAK_SHADOW_BELOW if mode == SHADOW_MODE else WEAK_OTHER_BELOW
+    weak = set()
+    for sid, entry in scores.items():
+        sc = _entry_score(entry)
+        if sc is not None and sc < limit:
+            weak.add(sid)
+    return weak
+
+
+def _row_stat(row: Dict[str, Any]) -> Dict[str, Any]:
+    scores = _json_obj(row.get("sentence_scores"), {})
+    completed = _json_obj(row.get("completed_sentences"), [])
+    best_vals = [v for v in (_entry_score(e) for e in scores.values()) if v is not None]
+    rate = 0.0
+    try:
+        rate = max(0.0, min(1.0, float(row.get("completion_rate") or 0) / 100.0))
+    except (TypeError, ValueError):
+        pass
+    return {"rate": round(rate, 4), "done": len(completed),
+            "best": (int(max(best_vals)) if best_vals else None), "scores": scores}
+
+
+def build_mode_progress(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """5 kỹ năng từ các dòng tiến độ (mode) của một bộ bài. `choose` lấy mode có rate cao nhất."""
+    by_mode = {r.get("mode"): _row_stat(r) for r in rows}
+    out: Dict[str, Dict[str, Any]] = {}
+    for skill, modes in SKILL_MODES.items():
+        stats = [by_mode[m] for m in modes if m in by_mode]
+        pick = max(stats, key=lambda x: (x["rate"], x["done"])) if stats else None
+        out[skill] = ({"rate": pick["rate"], "done": pick["done"], "best": pick["best"]}
+                      if pick else {"rate": 0, "done": 0, "best": None})
+    return out
+
+
+def review_info(rows: List[Dict[str, Any]], today: Optional[date] = None) -> Dict[str, Any]:
+    """Câu yếu (Shadowing < 50/100, chế độ khác < 5/10) và có cần ôn lại (lần luyện gần nhất cách >= 2 ngày VN)."""
+    today = today or get_vietnam_today()
+    weak: set = set()
+    last: Optional[datetime] = None
+    for r in rows:
+        weak |= _weak_sentence_ids(r.get("mode"), _json_obj(r.get("sentence_scores"), {}))
+        dt = _as_utc(r.get("last_studied_at"))
+        if dt and (last is None or dt > last):
+            last = dt
+    needs = False
+    if weak and last is not None:
+        needs = (today - last.astimezone(VIETNAM_TZ).date()).days >= REVIEW_AFTER_DAYS
+    return {"needsReview": needs, "weakCount": len(weak)}
+
+
+def _latest_row(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    best, best_dt = None, None
+    for r in rows:
+        dt = _as_utc(r.get("last_studied_at"))
+        if dt and (best_dt is None or dt > best_dt):
+            best, best_dt = r, dt
+    return best
+
+
+def _normalize_part_filter(part: Optional[str]) -> Optional[str]:
+    if not part or not part.strip() or part.strip().lower() == "all":
+        return None
+    m = re.search(r"([1-4])\s*$", part.strip())
+    return f"Part {m.group(1)}" if m else part.strip()
+
+
+def _kind_clause(kind: str) -> Optional[str]:
+    if kind == "video":
+        return "s.has_video = 1"
+    if kind == "podcast":
+        return "(s.has_video = 0 AND LEFT(s.id, 7) = 'studio-')"
+    if kind == "ets":
+        return f"(s.has_video = 0 AND s.id REGEXP '{_ETS_ID_SQL}')"
+    if kind == "other":
+        return f"(s.has_video = 0 AND LEFT(s.id, 7) <> 'studio-' AND s.id NOT REGEXP '{_ETS_ID_SQL}')"
+    return None
+
+
+def _group_by_set(rows: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+    grouped: Dict[str, List[Dict[str, Any]]] = {}
+    for r in rows:
+        if r.get("set_id") is not None:
+            grouped.setdefault(r["set_id"], []).append(r)
+    return grouped
 
 
 @router.get("/categories")
@@ -54,6 +244,7 @@ def get_listening_categories(response: Response):
                COUNT(s.id) AS set_count
         FROM listening_categories c
         LEFT JOIN listening_sets s ON s.category_id = c.id
+               AND NOT (LEFT(c.id, 4) = 'ets-' AND LEFT(s.id, 7) = 'studio-')
         GROUP BY c.id, c.name, c.description, c.icon, c.order_index
         ORDER BY c.order_index ASC
     """)
@@ -104,6 +295,7 @@ def get_listening_tests_summary(
         LEFT JOIN user_listening_progress p 
             ON p.set_id = s.id AND p.user_id = ? AND p.mode = 'dictation'
         WHERE s.category_id = ?
+          AND s.id REGEXP '^set-[0-9]+-t[0-9]+-'
         GROUP BY test_number
         ORDER BY test_number ASC
     """
@@ -143,12 +335,17 @@ def get_listening_sets(
     part: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
     uncompleted_only: bool = Query(False),
+    continue_only: bool = Query(False),
+    kind: Optional[str] = Query(None, pattern="^(all|ets|video|podcast|other)$"),
+    status: Optional[str] = Query(None, pattern="^(all|learning|new|done|review)$"),
+    sort: Optional[str] = Query(None, pattern="^(suggested|recent|difficulty|title)$"),
     page: int = Query(1, ge=1),
     page_size: int = Query(12, ge=1, le=100),
     user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
 ):
     """
     Lấy danh sách các bộ đề luyện nghe theo bộ lọc, chế độ xem và tiến độ của học viên (có phân trang).
+    Mọi bộ lọc/sắp xếp chạy phía server trước khi phân trang, `total` đúng với bộ lọc.
     """
     user_id = user["id"] if user else None
 
@@ -159,20 +356,22 @@ def get_listening_sets(
     # Filter category
     if category_id and category_id != "all":
         if category_id == "part1-photographs":
-            where_clauses.append("(s.category_id = ? OR s.part = 'Part 1')")
+            where_clauses.append("(s.category_id = ? OR (s.part = 'Part 1' AND LEFT(s.id, 7) <> 'studio-'))")
             where_params.append(category_id)
         elif category_id == "part2-q-and-a":
-            where_clauses.append("(s.category_id = ? OR s.part = 'Part 2')")
+            where_clauses.append("(s.category_id = ? OR (s.part = 'Part 2' AND LEFT(s.id, 7) <> 'studio-'))")
             where_params.append(category_id)
         elif category_id == "part3-conversations":
-            where_clauses.append("(s.category_id = ? OR s.part = 'Part 3')")
+            where_clauses.append("(s.category_id = ? OR (s.part = 'Part 3' AND LEFT(s.id, 7) <> 'studio-'))")
             where_params.append(category_id)
         elif category_id == "part4-talks":
-            where_clauses.append("(s.category_id = ? OR s.part = 'Part 4')")
+            where_clauses.append("(s.category_id = ? OR (s.part = 'Part 4' AND LEFT(s.id, 7) <> 'studio-'))")
             where_params.append(category_id)
         else:
             where_clauses.append("s.category_id = ?")
             where_params.append(category_id)
+            if category_id.startswith("ets-"):
+                where_clauses.append("LEFT(s.id, 7) <> 'studio-'")  # bài Xưởng không phải một Part ETS
 
     # Filter test number (e.g. Test 1 to Test 10)
     if test_number is not None:
@@ -180,9 +379,35 @@ def get_listening_sets(
         where_params.append(f"set-%-t{test_number}-%")
 
     # Filter part (Part 1, Part 2, Part 3, Part 4)
-    if part and part != "all":
-        where_clauses.append("s.part = ?")
-        where_params.append(part)
+    part_value = _normalize_part_filter(part)
+    if part_value:
+        where_clauses.append("s.part = ? AND LEFT(s.id, 7) <> 'studio-'")  # bài Xưởng có Part giả, không tính
+        where_params.append(part_value)
+
+    if kind and kind != "all":
+        where_clauses.append(_kind_clause(kind))
+
+    # Trạng thái học: dựa trên tiến độ cao nhất của bộ bài ở mọi chế độ (pa)
+    if status == "learning":
+        where_clauses.append("pa.mx > 0 AND pa.mx < 100")
+    elif status == "new":
+        where_clauses.append("(pa.set_id IS NULL OR pa.mx <= 0)")
+    elif status == "done":
+        where_clauses.append("pa.mx >= 100")
+    elif status == "review":
+        if user_id:
+            review_rows = db.fetch_all(
+                "SELECT set_id, mode, sentence_scores, last_studied_at FROM user_listening_progress WHERE user_id = ?",
+                (user_id,), use_cache=False)
+            today = get_vietnam_today()
+            ids = [sid for sid, rs in _group_by_set(review_rows).items() if review_info(rs, today)["needsReview"]]
+        else:
+            ids = []
+        if ids:
+            where_clauses.append("s.id IN (" + ",".join(["?"] * len(ids)) + ")")
+            where_params.extend(ids)
+        else:
+            where_clauses.append("1 = 0")
 
     # Filter search
     if search and search.strip():
@@ -193,6 +418,13 @@ def get_listening_sets(
     # Filter uncompleted_only
     if uncompleted_only:
         where_clauses.append("(p.completion_rate IS NULL OR p.completion_rate < 100)")
+
+    # Bài đang học dở (Shadowing hoặc Nghe chép), dùng cho dải "Tiếp tục học"
+    if continue_only:
+        where_clauses.append(
+            "((p.completion_rate > 0 AND p.completion_rate < 100) "
+            "OR (ps.completion_rate > 0 AND ps.completion_rate < 100))"
+        )
 
     # Filter by view mode
     if view_mode == "needs_review":
@@ -207,8 +439,15 @@ def get_listening_sets(
         JOIN listening_categories c ON c.id = s.category_id
         LEFT JOIN user_listening_progress p 
           ON p.set_id = s.id AND p.user_id = ? AND p.mode = 'dictation'
+        LEFT JOIN user_listening_progress ps
+          ON ps.set_id = s.id AND ps.user_id = ? AND ps.mode = 'shadowing'
+        LEFT JOIN (
+            SELECT set_id, MAX(completion_rate) AS mx, MAX(last_studied_at) AS la
+            FROM user_listening_progress WHERE user_id = ? GROUP BY set_id
+        ) pa ON pa.set_id = s.id
     """
-    count_params = [user_id or "ANONYMOUS_USER"] + where_params
+    join_user = user_id or "ANONYMOUS_USER"
+    count_params = [join_user, join_user, join_user] + where_params
 
     # 1. Count query for total matched items
     count_sql = f"SELECT COUNT(*) AS total {base_join} WHERE {where_sql}"
@@ -216,12 +455,28 @@ def get_listening_sets(
     total_count = int(total_row["total"]) if total_row else 0
 
     # 2. Sorting
-    if view_mode == "difficulty":
+    if sort == "suggested":
+        order_sql = (
+            " ORDER BY CASE WHEN pa.mx > 0 AND pa.mx < 100 THEN 0 WHEN pa.mx IS NULL OR pa.mx <= 0 THEN 1 ELSE 2 END ASC, "
+            "CASE WHEN pa.mx > 0 AND pa.mx < 100 THEN UNIX_TIMESTAMP(pa.la) END DESC, s.order_index ASC, s.created_at DESC"
+        )
+    elif sort == "recent":
+        order_sql = " ORDER BY (pa.la IS NULL) ASC, pa.la DESC, s.order_index ASC"
+    elif sort == "difficulty":
+        order_sql = " ORDER BY s.difficulty_level ASC, s.order_index ASC"
+    elif sort == "title":
+        order_sql = " ORDER BY s.title ASC, s.order_index ASC"
+    elif view_mode == "difficulty":
         order_sql = " ORDER BY s.difficulty_level ASC, s.order_index ASC"
     elif view_mode == "progress":
         order_sql = " ORDER BY COALESCE(p.completion_rate, 0) DESC, s.order_index ASC"
     elif view_mode == "needs_review":
         order_sql = " ORDER BY COALESCE(p.completion_rate, 0) ASC, p.last_studied_at ASC, s.order_index ASC"
+    elif continue_only:
+        order_sql = (
+            " ORDER BY GREATEST(COALESCE(p.last_studied_at, '1970-01-01'), "
+            "COALESCE(ps.last_studied_at, '1970-01-01')) DESC, s.order_index ASC"
+        )
     else:  # 'study' default
         order_sql = " ORDER BY s.order_index ASC, s.created_at DESC"
 
@@ -230,13 +485,16 @@ def get_listening_sets(
     data_sql = f"""
         SELECT s.id, s.category_id, s.title, s.description, s.part, s.difficulty,
                s.difficulty_level, s.audio_url,
-               s.is_pro, s.has_video, s.video_source_type, s.cover_image,
+               s.is_pro, s.has_video, s.video_source_type, COALESCE(NULLIF(s.cover_image, ''), CASE WHEN s.video_source_type = 'youtube' THEN (SELECT yv.video_url FROM listening_sentences yv WHERE yv.set_id = s.id AND yv.video_url IS NOT NULL LIMIT 1) END) AS cover_image,
                s.sentence_count, s.order_index, s.created_at,
                c.name AS category_name,
                COALESCE(p.completion_rate, 0) AS completion_rate,
                COALESCE(p.current_sentence_index, 0) AS last_sentence_index,
                p.total_score,
                p.last_studied_at,
+               COALESCE(ps.completion_rate, 0) AS shadow_completion_rate,
+               ps.current_sentence_index AS shadow_sentence_index,
+               ps.last_studied_at AS shadow_last_studied_at,
                CASE
                    WHEN p.completion_rate >= 100 THEN 'completed'
                    WHEN p.completion_rate > 0 THEN 'in_progress'
@@ -245,25 +503,43 @@ def get_listening_sets(
                CASE 
                    WHEN p.notes IS NOT NULL THEN JSON_LENGTH(p.notes)
                    ELSE 0
-               END AS notes_count
+               END AS notes_count,
+               (SELECT MAX(COALESCE(ls.end_time, ls.start_time)) FROM listening_sentences ls
+                 WHERE ls.set_id = s.id) AS duration_s
         {base_join}
         WHERE {where_sql}
         {order_sql}
         LIMIT ? OFFSET ?
     """
-    data_params = [user_id or "ANONYMOUS_USER"] + where_params + [page_size, offset]
+    data_params = [join_user, join_user, join_user] + where_params + [page_size, offset]
     sets = db.fetch_all(data_sql, tuple(data_params))
+
+    # Tiến độ mọi chế độ của các bộ trong trang: MỘT truy vấn gộp (không N+1).
+    page_progress: Dict[str, List[Dict[str, Any]]] = {}
+    if user_id and sets:
+        ids = [r["id"] for r in sets]
+        page_progress = _group_by_set(db.fetch_all(
+            "SELECT set_id, mode, current_sentence_index, completed_sentences, sentence_scores, completion_rate, "
+            "last_studied_at FROM user_listening_progress WHERE user_id = ? AND set_id IN ("
+            + ",".join(["?"] * len(ids)) + ")",
+            tuple([user_id] + ids), use_cache=False))
+    today_vn = get_vietnam_today()
 
     # Format output
     formatted = []
     for row in sets:
+        prog_rows = page_progress.get(row["id"], [])
+        latest = _latest_row(prog_rows)
+        latest_at = _iso(latest.get("last_studied_at")) if latest else None
+        review = review_info(prog_rows, today_vn)
+        duration = row.get("duration_s")
         formatted.append({
             "id": row["id"],
             "categoryId": row["category_id"],
             "categoryName": row["category_name"],
             "title": row["title"],
             "description": row["description"] or "",
-            "part": row["part"],
+            "part": set_part(row["id"], row["part"]),  # v2: số 1-4 (ETS) hoặc null; không còn chuỗi "Part 3"
             "difficulty": row["difficulty"],
             "difficultyLevel": int(row.get("difficulty_level") or 3),
             "audioUrl": row.get("audio_url") or "",
@@ -271,14 +547,24 @@ def get_listening_sets(
             "isLocked": False,
             "hasVideo": bool(row["has_video"]),
             "videoSourceType": row["video_source_type"],
-            "coverImage": row["cover_image"] or "",
+            "coverImage": cover_url(row["cover_image"]),
             "sentenceCount": int(row["sentence_count"]),
             "orderIndex": int(row["order_index"]),
+            "kind": set_kind(row["id"], row["has_video"]),
+            "durationS": round(float(duration), 1) if duration else None,
+            "noteCount": int(row.get("notes_count") or 0),
+            "modeProgress": build_mode_progress(prog_rows),
+            "lastMode": latest.get("mode") if latest else None,
+            "needsReview": review["needsReview"],
+            "weakCount": review["weakCount"],
             "completionRate": round(float(row.get("completion_rate") or 0), 1),
-            "lastSentenceIndex": int(row.get("last_sentence_index") or 0),
+            "lastSentenceIndex": int(latest.get("current_sentence_index") or 0) if latest else None,
             "progressStatus": row.get("progress_status") or "not_started",
             "notesCount": int(row.get("notes_count") or 0),
-            "lastStudiedAt": row["last_studied_at"].isoformat() if isinstance(row.get("last_studied_at"), datetime) else str(row.get("last_studied_at") or "") or None,
+            "lastStudiedAt": latest_at or (_iso(row.get("last_studied_at")) if row.get("last_studied_at") else None),
+            "shadowingRate": round(float(row.get("shadow_completion_rate") or 0), 1),
+            "shadowingSentenceIndex": int(row.get("shadow_sentence_index") or 0),
+            "shadowingLastStudiedAt": row["shadow_last_studied_at"].isoformat() if isinstance(row.get("shadow_last_studied_at"), datetime) else str(row.get("shadow_last_studied_at") or "") or None,
         })
 
     total_pages = math.ceil(total_count / page_size) if page_size > 0 else 1
@@ -293,6 +579,84 @@ def get_listening_sets(
         "totalPages": total_pages,
         "sets": formatted,
     }
+
+
+
+def _activity_days(rows: List[Dict[str, Any]]) -> Dict[date, int]:
+    """Ngày VN -> số câu đạt (completedAt). Ngày chỉ có `last_studied_at` vẫn có mặt với giá trị 0."""
+    days: Dict[date, int] = {}
+    for r in rows:
+        for entry in _json_obj(r.get("sentence_scores"), {}).values():
+            if isinstance(entry, dict):
+                d = _vn_day(entry.get("completedAt"))
+                if d:
+                    days[d] = days.get(d, 0) + 1
+        d = _vn_day(r.get("last_studied_at"))
+        if d:
+            days.setdefault(d, 0)
+    return days
+
+
+def compute_streak(active: set, today: date) -> int:
+    day = today if today in active else today - timedelta(days=1)
+    streak = 0
+    while day in active and streak < STREAK_LOOKBACK_DAYS:
+        streak += 1
+        day -= timedelta(days=1)
+    return streak
+
+
+def build_summary(rows: List[Dict[str, Any]], today: Optional[date] = None) -> Dict[str, Any]:
+    today = today or get_vietnam_today()
+    days = _activity_days(rows)
+    active = set(days)
+    week = [{"date": (today - timedelta(days=i)).isoformat(), "done": (today - timedelta(days=i)) in active}
+            for i in range(6, -1, -1)]
+
+    counts_sets: Dict[str, set] = {k: set() for k in SKILL_MODES}
+    mode_to_skill = {m: k for k, ms in SKILL_MODES.items() for m in ms}
+    resume_row, resume_dt = None, None
+    for r in rows:
+        skill = mode_to_skill.get(r.get("mode"))
+        scores = _json_obj(r.get("sentence_scores"), {})
+        stat = _row_stat(r)
+        if skill and (stat["rate"] > 0 or stat["done"] > 0 or scores):
+            counts_sets[skill].add(r["set_id"])
+        idx = int(r.get("current_sentence_index") or 0)
+        dt = _as_utc(r.get("last_studied_at"))
+        if dt and stat["rate"] < 1 and (stat["rate"] > 0 or scores or idx > 0) and (resume_dt is None or dt > resume_dt):
+            resume_row, resume_dt = r, dt
+
+    resume = None
+    if resume_row and resume_row.get("title") is not None:
+        stat = _row_stat(resume_row)
+        resume = {
+            "setId": resume_row["set_id"], "title": resume_row["title"], "mode": resume_row["mode"],
+            "sentenceIndex": int(resume_row.get("current_sentence_index") or 0),
+            "total": int(resume_row.get("sentence_count") or 0), "rate": stat["rate"],
+            "hasVideo": bool(resume_row.get("has_video")), "coverImage": cover_url(resume_row.get("cover_image")) or None,
+            "lastStudiedAt": _iso(resume_row.get("last_studied_at")),
+        }
+    review_count = sum(1 for rs in _group_by_set(rows).values() if review_info(rs, today)["needsReview"])
+    return {
+        "todayDone": days.get(today, 0), "dailyGoal": DAILY_GOAL, "streakDays": compute_streak(active, today),
+        "week": week, "resume": resume,
+        "counts": {k: len(v) for k, v in counts_sets.items()}, "reviewCount": review_count,
+    }
+
+
+@router.get("/summary")
+def get_listening_summary(user: Dict[str, Any] = Depends(get_current_user)):
+    """Tổng quan thư viện: mục tiêu hôm nay, chuỗi ngày, tuần, "Tiếp tục", số bộ theo kỹ năng, số bộ cần ôn."""
+    rows = db.fetch_all("""
+        SELECT p.set_id, p.mode, p.current_sentence_index, p.completed_sentences, p.sentence_scores,
+               p.completion_rate, p.last_studied_at,
+               s.title, s.has_video, COALESCE(NULLIF(s.cover_image, ''), CASE WHEN s.video_source_type = 'youtube' THEN (SELECT yv.video_url FROM listening_sentences yv WHERE yv.set_id = s.id AND yv.video_url IS NOT NULL LIMIT 1) END) AS cover_image, s.sentence_count
+        FROM user_listening_progress p
+        JOIN listening_sets s ON s.id = p.set_id
+        WHERE p.user_id = ?
+    """, (user["id"],), use_cache=False)
+    return {"success": True, **build_summary(rows)}
 
 
 @router.get("/mix-random")
@@ -312,17 +676,20 @@ def get_mix_random(
 
     is_pro = check_is_pro_user(user)
 
-    def fetch_pool(has_video: int, limit: int, exclude: List[str]):
+    def fetch_pool(has_video: Optional[int], limit: int, exclude: List[str]):
         query = """
             SELECT s.id, s.category_id, s.title, s.description, s.part, s.difficulty,
                    s.difficulty_level, s.audio_url,
-                   s.is_pro, s.has_video, s.video_source_type, s.cover_image,
+                   s.is_pro, s.has_video, s.video_source_type, COALESCE(NULLIF(s.cover_image, ''), CASE WHEN s.video_source_type = 'youtube' THEN (SELECT yv.video_url FROM listening_sentences yv WHERE yv.set_id = s.id AND yv.video_url IS NOT NULL LIMIT 1) END) AS cover_image,
                    s.sentence_count, s.order_index, c.name AS category_name
             FROM listening_sets s
             JOIN listening_categories c ON c.id = s.category_id
-            WHERE s.has_video = ?
+            WHERE 1=1
         """
-        p: List[Any] = [has_video]
+        p: List[Any] = []
+        if has_video is not None:
+            query += " AND s.has_video = ?"
+            p.append(has_video)
         if exclude:
             placeholders = ",".join(["?"] * len(exclude))
             query += f" AND s.id NOT IN ({placeholders})"
@@ -344,7 +711,14 @@ def get_mix_random(
         extra_a = fetch_pool(0, target_audio - len(audio_sets), [s["id"] for s in audio_sets])
         audio_sets.extend(extra_a)
 
+    # Kho video hoặc audio có thể quá ít để đủ hạn ngạch: bù từ bất kỳ bộ nào còn lại cho đủ `count`.
     combined = video_sets + audio_sets
+    if len(combined) < count:
+        taken = [s["id"] for s in combined]
+        fill = fetch_pool(None, count - len(combined), taken + exclude_list)
+        if len(fill) < count - len(combined):
+            fill.extend(fetch_pool(None, count - len(combined) - len(fill), taken + [s["id"] for s in fill]))
+        combined.extend(fill)
     random.shuffle(combined)
 
     formatted = []
@@ -363,7 +737,7 @@ def get_mix_random(
             "isLocked": False,
             "hasVideo": bool(row["has_video"]),
             "videoSourceType": row["video_source_type"],
-            "coverImage": row["cover_image"] or "",
+            "coverImage": cover_url(row["cover_image"]),
             "sentenceCount": int(row["sentence_count"]),
             "orderIndex": int(row["order_index"]),
             "completionRate": 0,
@@ -484,11 +858,56 @@ def get_listening_set_detail(
             "isPro": False,
             "hasVideo": bool(set_data["has_video"]),
             "videoSourceType": set_data["video_source_type"],
-            "coverImage": set_data["cover_image"] or "",
+            "coverImage": cover_url(set_data["cover_image"] or next((r["video_url"] for r in sentences_raw if r.get("video_url")), "") if set_data.get("video_source_type") == "youtube" else set_data["cover_image"]),
             "sentenceCount": len(sentences),
         },
         "sentences": sentences,
         "progress": user_progress,
+    }
+
+
+SHADOW_PASS_SCORE = 70
+SHADOW_XP = 3
+
+
+def _award_shadow_xp(user_id: str, sentence_id: str) -> int:
+    """+3 XP the first time a sentence passes on a Vietnam-time day. Never raises: XP must not lose progress."""
+    try:
+        day = datetime.now(VIETNAM_TZ).strftime("%Y-%m-%d")
+        result = award_xp(user_id, SHADOW_XP, "shadowing", dedupe_key=f"shadow:{user_id}:{sentence_id}:{day}",
+                          description="Shadowing: đọc đạt một câu")
+        return int(result.get("xp_added") or 0) if result.get("awarded") else 0
+    except Exception:
+        return 0
+
+
+
+def _save_position_only(user_id: str, payload: ProgressUpdateRequest, sentence_index: int, total_sentences: int) -> Dict[str, Any]:
+    """Chỉ lưu vị trí (câu đang học). Tuyệt đối không đổi điểm, danh sách câu đạt, % hoàn thành, XP."""
+    progress_id = f"{user_id}_{payload.set_id}_{payload.mode}"
+    db.execute("""
+        INSERT INTO user_listening_progress (
+            id, user_id, set_id, mode, current_sentence_index, completed_sentences, sentence_scores,
+            completion_rate, total_score, total_hints_used
+        ) VALUES (?, ?, ?, ?, ?, '[]', '{}', 0, 0, 0)
+        ON DUPLICATE KEY UPDATE
+            current_sentence_index = VALUES(current_sentence_index),
+            last_studied_at = UTC_TIMESTAMP()
+    """, (progress_id, user_id, payload.set_id, payload.mode, sentence_index))
+    row = db.fetch_one("""
+        SELECT completed_sentences, completion_rate, total_score, total_hints_used
+        FROM user_listening_progress WHERE user_id = ? AND set_id = ? AND mode = ?
+    """, (user_id, payload.set_id, payload.mode), use_cache=False) or {}
+    return {
+        "success": True,
+        "mode": payload.mode,
+        "completedCount": len(_json_obj(row.get("completed_sentences"), [])),
+        "totalSentences": total_sentences,
+        "completionRate": round(float(row.get("completion_rate") or 0), 1),
+        "totalScore": int(row.get("total_score") or 0),
+        "totalHintsUsed": int(row.get("total_hints_used") or 0),
+        "currentSentenceIndex": sentence_index,
+        "xp": 0,
     }
 
 
@@ -507,6 +926,10 @@ def update_listening_progress(
     if not set_row:
         raise HTTPException(status_code=404, detail="Không tìm thấy bộ đề.")
     total_sentences = max(1, int(set_row["sentence_count"]))
+    sentence_index = max(0, int(payload.sentence_index))
+
+    if not payload.completed and payload.score == 0 and not payload.reset:
+        return _save_position_only(user_id, payload, sentence_index, total_sentences)
 
     # Lấy tiến độ hiện tại
     existing = db.fetch_one("""
@@ -526,7 +949,30 @@ def update_listening_progress(
         total_score = 0
         total_hints = 0
 
-    if payload.completed:
+    shadow_xp = 0
+    if payload.mode == "shadowing":
+        # Chấm tức thì 0-100: giữ điểm cao nhất của từng câu; "đạt" = >= 70 do server quyết định.
+        score = max(0, min(100, int(payload.score)))
+        prev = scores_map.get(payload.sentence_id) if isinstance(scores_map.get(payload.sentence_id), dict) else {}
+        best = max(score, int(prev.get("score") or 0))
+        scores_map[payload.sentence_id] = {
+            "score": best,
+            "lastScore": score,
+            "attempts": int(prev.get("attempts") or 0) + 1,
+            "hints": 0,
+            "completedAt": datetime.utcnow().isoformat(),
+        }
+        if best >= SHADOW_PASS_SCORE and payload.sentence_id not in completed_list:
+            completed_list.append(payload.sentence_id)
+        total_score = sum(int(v.get("score") or 0) for v in scores_map.values() if isinstance(v, dict))
+        if score >= SHADOW_PASS_SCORE:
+            shadow_xp = _award_shadow_xp(user_id, payload.sentence_id)
+    elif payload.completed:
+        # Gửi lại cùng một câu (làm lại, bấm đúp...) phải thay thế điểm cũ, không cộng dồn.
+        prev_entry = scores_map.get(payload.sentence_id)
+        if isinstance(prev_entry, dict):
+            total_score = max(0, total_score - int(prev_entry.get("score") or 0))
+            total_hints = max(0, total_hints - int(prev_entry.get("hints") or 0))
         if payload.sentence_id not in completed_list:
             completed_list.append(payload.sentence_id)
         scores_map[payload.sentence_id] = {
@@ -537,7 +983,7 @@ def update_listening_progress(
         total_score += payload.score
         total_hints += payload.hint_count
     else:
-        # Reset / Xoá làm lại: gỡ câu khỏi danh sách đã hoàn thành
+        # Reset / Xoá làm lại (`reset: true`): gỡ câu khỏi danh sách đã hoàn thành
         if payload.sentence_id in completed_list:
             completed_list.remove(payload.sentence_id)
         prev_data = scores_map.pop(payload.sentence_id, None)
@@ -567,7 +1013,7 @@ def update_listening_progress(
         user_id,
         payload.set_id,
         payload.mode,
-        payload.sentence_index,
+        sentence_index,
         json.dumps(completed_list, ensure_ascii=False),
         json.dumps(scores_map, ensure_ascii=False),
         completion_rate,
@@ -583,7 +1029,8 @@ def update_listening_progress(
         "completionRate": round(completion_rate, 1),
         "totalScore": total_score,
         "totalHintsUsed": total_hints,
-        "currentSentenceIndex": payload.sentence_index,
+        "currentSentenceIndex": sentence_index,
+        "xp": shadow_xp,
     }
 
 
@@ -661,17 +1108,31 @@ def reset_set_progress(
     mode: Optional[str] = Query(None),
     user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """Xóa tiến độ luyện nghe của bộ đề để học viên làm lại từ đầu."""
+    """Xóa tiến độ luyện nghe của bộ đề để học viên làm lại từ đầu.
+
+    Ghi chú từ vựng được lưu cùng dòng tiến độ `dictation`; làm lại không được xóa ghi chú của học viên.
+    """
     user_id = user["id"]
     if mode:
         db.execute("""
             DELETE FROM user_listening_progress
             WHERE user_id = ? AND set_id = ? AND mode = ?
+              AND NOT (mode = 'dictation' AND notes IS NOT NULL AND JSON_LENGTH(notes) > 0)
         """, (user_id, set_id, mode))
     else:
         db.execute("""
             DELETE FROM user_listening_progress
             WHERE user_id = ? AND set_id = ?
+              AND NOT (mode = 'dictation' AND notes IS NOT NULL AND JSON_LENGTH(notes) > 0)
+        """, (user_id, set_id))
+
+    if mode in (None, "dictation"):
+        # Dòng còn lại (có ghi chú): chỉ xóa phần tiến độ, giữ ghi chú.
+        db.execute("""
+            UPDATE user_listening_progress
+            SET current_sentence_index = 0, completed_sentences = '[]', sentence_scores = '{}',
+                completion_rate = 0, total_score = 0, total_hints_used = 0
+            WHERE user_id = ? AND set_id = ? AND mode = 'dictation'
         """, (user_id, set_id))
 
     return {
@@ -788,7 +1249,7 @@ def get_difficulty_sets(
     data_sql = f"""
         SELECT s.id, s.category_id, s.title, s.description, s.part, s.difficulty,
                s.difficulty_level, s.error_rate, s.total_attempts, s.audio_url,
-               s.is_pro, s.has_video, s.video_source_type, s.cover_image,
+               s.is_pro, s.has_video, s.video_source_type, COALESCE(NULLIF(s.cover_image, ''), CASE WHEN s.video_source_type = 'youtube' THEN (SELECT yv.video_url FROM listening_sentences yv WHERE yv.set_id = s.id AND yv.video_url IS NOT NULL LIMIT 1) END) AS cover_image,
                s.sentence_count, s.order_index, s.created_at,
                c.name AS category_name,
                COALESCE(p.completion_rate, 0) AS completion_rate,
@@ -830,7 +1291,7 @@ def get_difficulty_sets(
             "isLocked": False,
             "hasVideo": bool(row["has_video"]),
             "videoSourceType": row["video_source_type"],
-            "coverImage": row["cover_image"] or "",
+            "coverImage": cover_url(row["cover_image"]),
             "sentenceCount": int(row["sentence_count"]),
             "orderIndex": int(row["order_index"]),
             "completionRate": round(float(row.get("completion_rate") or 0), 1),
@@ -869,7 +1330,7 @@ def get_difficulty_random(
     sql = """
         SELECT s.id, s.category_id, s.title, s.description, s.part, s.difficulty,
                s.difficulty_level, s.audio_url, s.has_video, s.video_source_type,
-               s.cover_image, s.sentence_count, s.order_index, c.name AS category_name
+               COALESCE(NULLIF(s.cover_image, ''), CASE WHEN s.video_source_type = 'youtube' THEN (SELECT yv.video_url FROM listening_sentences yv WHERE yv.set_id = s.id AND yv.video_url IS NOT NULL LIMIT 1) END) AS cover_image, s.sentence_count, s.order_index, c.name AS category_name
         FROM listening_sets s
         JOIN listening_categories c ON c.id = s.category_id
         WHERE s.difficulty_level = ?
@@ -900,7 +1361,7 @@ def get_difficulty_random(
             "isLocked": False,
             "hasVideo": bool(r["has_video"]),
             "videoSourceType": r["video_source_type"],
-            "coverImage": r["cover_image"] or "",
+            "coverImage": cover_url(r["cover_image"]),
             "sentenceCount": int(r["sentence_count"]),
             "orderIndex": int(r["order_index"]),
             "completionRate": 0,
@@ -922,8 +1383,10 @@ def trigger_recalculate_difficulty(
 ):
     """
     Kích hoạt tính toán lại độ khó theo tỷ lệ làm sai thực tế của học viên.
-    Thường được chạy tự động mỗi đêm qua cron job.
+    Thường được chạy tự động mỗi đêm qua cron job. Tác vụ nặng nên chỉ dành cho quản trị viên.
     """
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới được tính lại độ khó.")
     from scripts.recalculate_difficulty import recalculate_listening_difficulty
     result = recalculate_listening_difficulty()
     return result

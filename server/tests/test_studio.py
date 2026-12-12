@@ -69,6 +69,25 @@ class ValidationTests(unittest.TestCase):
             with self.assertRaises(Exception):
                 studio.clean_segments(bad)
 
+    def test_timings_are_cleaned_and_optional(self):
+        raw = [{"word": " Hi ", "start": -1, "end": 0.5}, {"word": "there", "start": 0.4, "end": 9}, {"word": "", "start": 1, "end": 1.2}]
+        out = studio.clean_segments([{"start": 1, "end": 2, "text": "Hi there", "timings": raw}])[0]["timings"]
+        self.assertEqual(out, [{"word": "Hi", "start": 1.0, "end": 1.0}, {"word": "there", "start": 1.0, "end": 2.0}])
+        self.assertNotIn("timings", studio.clean_segments([{"start": 1, "end": 2, "text": "x"}])[0])
+        self.assertNotIn("timings", studio.clean_segments([{"start": 1, "end": 2, "text": "x", "timings": "bad"}])[0])
+        many = [{"word": "w", "start": 1, "end": 1.5}] * 121
+        self.assertNotIn("timings", studio.clean_segments([{"start": 1, "end": 2, "text": "x", "timings": many}])[0])
+
+    def test_youtube_id_parsing(self):
+        vid = "dQw4w9WgXcQ"
+        for url in (f"https://www.youtube.com/watch?v={vid}&t=30s&list=PL1", f"https://youtu.be/{vid}?t=12", f"https://youtube.com/shorts/{vid}?feature=share",
+                    f"https://m.youtube.com/watch?feature=share&v={vid}", f"https://www.youtube.com/embed/{vid}"):
+            self.assertEqual(studio.youtube_id(url), vid, url)
+        self.assertEqual(studio.canonical_youtube_url(f"https://youtu.be/{vid}?t=3"), f"https://www.youtube.com/watch?v={vid}")
+        for bad in ("https://evil.com/watch?v=dQw4w9WgXcQ", "https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ", "https://www.youtube.com/watch?v=short",
+                    "https://www.youtube.com/", "ftp://youtu.be/dQw4w9WgXcQ", "not a url", None, "https://youtu.be/"):
+            self.assertIsNone(studio.youtube_id(bad), bad)
+
     def test_questions_normalised(self):
         out = studio.clean_questions([{"question": "q ___", "options": {"A": "a", "B": "b"}, "answer": "z"}])
         self.assertEqual((out[0]["answer"], out[0]["options"]["C"]), ("", ""))
@@ -82,7 +101,7 @@ class StubAi:
         self.fail_enrich_batches = 0
 
     async def request(self, path, **kw):
-        return {"duration": 6.0, "language": "en", "segments": [{"start": 0, "end": 2.5, "text": "Hello team."}, {"start": 2.6, "end": 6, "text": "Send it."}]}
+        return {"duration": 6.0, "language": "en", "segments": [{"start": 0, "end": 2.5, "text": "Hello team.", "words": [{"word": "Hello", "start": 0.1, "end": 0.5}, {"word": "team.", "start": 0.6, "end": 1.0}]}, {"start": 2.6, "end": 6, "text": "Send it."}]}
 
     async def post_task(self, task, payload, timeout=60.0):
         self.task_calls.append(task)
@@ -104,6 +123,22 @@ class JobTests(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
+    def test_media_job_keeps_the_video_frame_as_cover_and_ignores_junk(self):
+        import base64
+        jpeg = b"\xff\xd8\xff" + b"1" * 600
+        for payload, expect_cover in ((base64.b64encode(jpeg).decode(), True), ("not-base64!!", False), (base64.b64encode(b"<svg/>").decode(), False)):
+            self.updates.clear()
+            async def request(path, **kw):
+                return {"duration": 6.0, "language": "en", "thumbnail": payload,
+                        "segments": [{"start": 0, "end": 2.5, "text": "Hello team.", "words": []}]}
+            self.ai.request = request
+            with tempfile.TemporaryDirectory() as d, patch.object(studio, "STUDIO_DIR", Path(d)):
+                f = Path(d) / "a.mp4"; f.write_bytes(b"x" * 10)
+                asyncio.run(studio._process_media("p1", f, ".mp4", "en"))
+                has_cover = bool(self.updates[-1][1]["data"].get("cover_path"))
+                self.assertEqual(has_cover, expect_cover, payload[:12])
+                self.assertEqual(bool(list(Path(d).rglob("cover.jpg"))), expect_cover)
+
     def test_media_job_transcribes_then_enriches(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "a.mp3"; f.write_bytes(b"x" * 10)
@@ -111,6 +146,9 @@ class JobTests(unittest.TestCase):
         final = self.updates[-1][1]
         self.assertEqual((final["status"], final["progress"], final["error"]), ("ready", 100, None))
         segs = final["data"]["segments"]
+        self.assertEqual(segs[0]["timings"][1], {"word": "team.", "start": 0.6, "end": 1.0})
+        self.assertNotIn("timings", segs[1])
+        self.assertNotIn("source_video_url", final["data"])
         self.assertEqual([(s["translation"], s["words"]) for s in segs], [("vi:Hello team.", ["Hello"]), ("vi:Send it.", ["Send"])])
 
     def test_failed_translation_batch_keeps_the_project_usable(self):
@@ -216,12 +254,41 @@ class EndpointTests(unittest.TestCase):
         def fake_download(url, folder, progress):
             (folder / "source.m4a").write_bytes(b"x" * 100)
             return {"title": "Real title"}
-        with patch.object(studio, "_download_audio", fake_download), patch.object(studio, "_process_media", new=MagicMock(side_effect=lambda *a: asyncio.sleep(0))) as proc:
+        with patch.object(studio, "_download_audio", fake_download), patch.object(studio, "_process_media", new=MagicMock(side_effect=lambda *a, **k: asyncio.sleep(0))) as proc:
             asyncio.run(studio._import_url("11111111-1111-1111-1111-111111111111", "https://x.test/a", "en", ""))
         self.assertEqual(proc.call_args.args[2], ".m4a")
         updates = " ".join(str(c.args) for c in self.db.execute.call_args_list)
         self.assertIn("media_path", updates)
         self.assertIn("Real title", updates)
+
+    def test_youtube_import_marks_the_source_video_and_keeps_its_picture(self):
+        def fake_download(url, folder, progress):
+            (folder / "source.m4a").write_bytes(b"x" * 100)
+            return {}
+        jpeg = b"\xff\xd8\xff" + b"2" * 600
+        for cover, expected in ((jpeg, {"cover_path": "studio/11111111-1111-1111-1111-111111111111/cover.jpg"}), (None, {})):
+            with patch.object(studio, "_download_audio", fake_download), patch.object(studio, "_fetch_youtube_cover", lambda info: cover), \
+                    patch.object(studio, "_process_media", new=MagicMock(side_effect=lambda *a, **k: asyncio.sleep(0))) as proc:
+                asyncio.run(studio._import_url("11111111-1111-1111-1111-111111111111", "https://youtu.be/dQw4w9WgXcQ?t=5", "en", "T"))
+            self.assertEqual(proc.call_args.args[4], {"source_video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", **expected})
+
+    def test_youtube_cover_only_comes_from_youtube_image_hosts(self):
+        calls = []
+        def fake_open(req, timeout=0):
+            calls.append(req.full_url)
+            raise OSError("offline")
+        with patch("urllib.request.urlopen", fake_open):
+            self.assertIsNone(studio._fetch_youtube_cover({"id": "dQw4w9WgXcQ", "thumbnail": "https://evil.example/x.jpg"}))
+            self.assertIsNone(studio._fetch_youtube_cover({"id": "bad id", "thumbnail": "http://i.ytimg.com/x.jpg"}))
+        self.assertEqual(calls, ["https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"])
+
+    def test_plain_link_import_has_no_source_video(self):
+        def fake_download(url, folder, progress):
+            (folder / "source.mp3").write_bytes(b"x" * 100)
+            return {}
+        with patch.object(studio, "_download_audio", fake_download), patch.object(studio, "_process_media", new=MagicMock(side_effect=lambda *a, **k: asyncio.sleep(0))) as proc:
+            asyncio.run(studio._import_url("11111111-1111-1111-1111-111111111111", "https://x.test/a.mp3", "en", "T"))
+        self.assertIsNone(proc.call_args.args[4])
 
     def test_import_job_failure_marks_project_failed_and_cleans_up(self):
         def fail(url, folder, progress):
@@ -254,15 +321,74 @@ class EndpointTests(unittest.TestCase):
         self.assertEqual(len([s for s in self.sql if "listening_sentences" in s[0]]), 2)
         self.assertEqual(self.sql[1][1][3], "/media/studio/p/source.mp3")
 
-    def test_a_video_upload_is_published_as_audio_only(self):
-        self.project(media_type="video", media_path="studio/p/source.mp4")
+    def test_a_video_upload_is_published_as_a_playable_video_with_its_cover(self):
+        data = json.dumps({"segments": SEGS, "cover_path": "studio/p/cover.jpg"})
+        self.project(media_type="video", media_path="studio/p/source.mp4", data=data)
         self.db.fetch_one.side_effect = [self.db.fetch_one.return_value, {"id": "ets-2026"}]
         r = self.client.post("/api/v1/studio/projects/11111111-1111-1111-1111-111111111111/publish",
                              json={"category_id": "ets-2026", "title": "Clip"})
         self.assertEqual(r.status_code, 200)
-        self.assertIn("audio_only", self.sql[0][1])
-        self.assertEqual(self.sql[0][1][6], 0)                                  # has_video
-        self.assertEqual((self.sql[1][1][3], self.sql[1][1][4]), ("/media/studio/p/source.mp4", None))   # audio_url, video_url
+        self.assertEqual(self.sql[0][1][6:9], (1, "file", "/media/studio/p/cover.jpg"))   # has_video, type, cover_image
+        self.assertEqual((self.sql[1][1][3], self.sql[1][1][4]), ("/media/studio/p/source.mp4", "/media/studio/p/source.mp4"))
+        self.assertIsNone(self.sql[1][1][10])                                   # no timings in this draft
+
+    def test_an_audio_upload_stays_audio_only_without_a_cover(self):
+        self.project()
+        self.db.fetch_one.side_effect = [self.db.fetch_one.return_value, {"id": "ets-2026"}]
+        self.client.post("/api/v1/studio/projects/11111111-1111-1111-1111-111111111111/publish",
+                         json={"category_id": "ets-2026", "title": "Clip"})
+        self.assertEqual(self.sql[0][1][6:9], (0, "audio_only", None))
+        self.assertIsNone(self.sql[1][1][4])
+
+    def test_cover_upload_checks_the_real_image_type_and_size(self):
+        self.project()
+        url = "/api/v1/studio/projects/11111111-1111-1111-1111-111111111111/cover"
+        png = b"\x89PNG\r\n\x1a\n" + b"0" * 600
+        ok = self.client.put(url, content=png)
+        self.assertEqual(ok.status_code, 200)
+        self.assertTrue(list(Path(self.tmp.name).rglob("cover.png")))
+        self.assertEqual(self.client.put(url, content=b"<svg onload=alert(1)>").status_code, 422)
+        self.assertEqual(self.client.put(url, content=b"\xff\xd8\xff" + b"0" * (5 * 1024 * 1024)).status_code, 413)
+        self.assertEqual(self.client.delete(url).status_code, 200)
+        self.assertFalse(list(Path(self.tmp.name).rglob("cover.*")))
+
+    def test_a_published_project_keeps_its_cover(self):
+        self.project(status="published")
+        url = "/api/v1/studio/projects/11111111-1111-1111-1111-111111111111/cover"
+        self.assertEqual(self.client.put(url, content=b"\xff\xd8\xff" + b"0" * 600).status_code, 409)
+        self.assertEqual(self.client.delete(url).status_code, 409)
+
+    def test_project_exposes_cover_and_video_links(self):
+        self.project(data=json.dumps({"segments": SEGS, "cover_path": "studio/p/cover.jpg",
+                                      "source_video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}))
+        body = self.client.get("/api/v1/studio/projects/11111111-1111-1111-1111-111111111111").json()
+        self.assertEqual((body["coverUrl"], body["sourceVideoUrl"]), ("/media/studio/p/cover.jpg", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+
+    def test_youtube_source_is_published_with_video_and_timings(self):
+        timed = [{**SEGS[0], "timings": [{"word": "Good", "start": 0.1, "end": 0.4}, {"word": "morning,", "start": 0.5, "end": 1.0}]}, SEGS[1]]
+        self.project(media_type="audio", data=json.dumps({"segments": timed, "source_video_url": "https://youtu.be/dQw4w9WgXcQ?t=9"}))
+        self.db.fetch_one.side_effect = [self.db.fetch_one.return_value, {"id": "ets-2026"}]
+        r = self.client.post("/api/v1/studio/projects/11111111-1111-1111-1111-111111111111/publish",
+                             json={"category_id": "ets-2026", "title": "Clip"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.sql[0][1][6:8], (1, "youtube"))
+        yt = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        self.assertEqual((self.sql[1][1][3], self.sql[1][1][4]), ("/media/studio/p/source.mp3", yt))   # audio kept as fallback
+        self.assertEqual(self.sql[2][1][4], yt)
+        self.assertEqual(json.loads(self.sql[1][1][10]), timed[0]["timings"])
+        self.assertIsNone(self.sql[2][1][10])                                    # no timings yet: the backfill fills it later
+
+    def test_save_keeps_timings_only_for_untouched_sentences(self):
+        timed = [{**SEGS[0], "timings": [{"word": "Good", "start": 0.1, "end": 0.4}]}, {**SEGS[1], "timings": [{"word": "Please", "start": 2.7, "end": 3.0}]}]
+        self.project(data=json.dumps({"segments": timed, "source_video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}))
+        edited = [dict(SEGS[0]), {**SEGS[1], "text": "Please send the new invoice."}]
+        edited[0]["timings"] = [{"word": "forged", "start": 0.1, "end": 0.2}]       # client-sent timings are never trusted
+        r = self.client.put("/api/v1/studio/projects/11111111-1111-1111-1111-111111111111", json={"data": {"segments": edited}})
+        self.assertEqual(r.status_code, 200)
+        saved = json.loads(self.db.execute.call_args.args[1][0])
+        self.assertEqual(saved["segments"][0]["timings"][0]["word"], "Good")
+        self.assertNotIn("timings", saved["segments"][1])
+        self.assertEqual(saved["source_video_url"], "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
 
     def test_publish_needs_complete_segments(self):
         incomplete = [{**SEGS[0], "translation": ""}]

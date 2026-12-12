@@ -48,9 +48,9 @@ def activity_link(activity: str, part: Optional[int] = None, level: Optional[int
         "vocabulary": "/vocabulary",
         "flashcards": "/ai-flashcards",
         "grammar": "/grammar",
-        "speaking": "/ai-practice",
-        "writing": "/ai-practice",
-        "voice": "/voice",
+        "speaking": "/listening",
+        "writing": "/assistant",
+        "voice": "/assistant",
     }.get(activity, "/schedule")
 
 
@@ -228,8 +228,13 @@ def normalize_plan(raw: dict, start_date: dt.date, daily_minutes: int) -> dict:
 
 # ----------------------------------------------------------------------------- auto completion
 def auto_complete(sessions: Iterable[dict], activity_counts: Dict[Tuple[Any, int], int],
-                  flashcard_review_dates: Iterable[Any], today: Optional[dt.date] = None) -> List[str]:
-    """Ids of planned sessions (date <= today) that the learner's real activity already satisfies."""
+                  flashcard_review_dates: Iterable[Any], today: Optional[dt.date] = None,
+                  speaking_dates: Iterable[Any] = (), listening_dates: Iterable[Any] = ()) -> List[str]:
+    """Ids of planned sessions (date <= today) that the learner's real activity already satisfies.
+
+    `speaking_dates`: days with a speaking session (shadowing); they complete `voice` and `speaking` sessions of that day.
+    `listening_dates`: days with any Listening Practice progress (VN time); they complete `listening` sessions.
+    """
     today = today or (dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date())
     counts: Dict[Tuple[dt.date, int], int] = {}
     for (d, part), n in (activity_counts or {}).items():
@@ -237,6 +242,8 @@ def auto_complete(sessions: Iterable[dict], activity_counts: Dict[Tuple[Any, int
         if day is not None:
             counts[(day, int(part))] = counts.get((day, int(part)), 0) + int(n)
     reviewed = {to_date(d) for d in flashcard_review_dates or []}
+    spoke = {to_date(d) for d in speaking_dates or []}
+    listened = {to_date(d) for d in listening_dates or []}
     done: List[str] = []
     for s in sessions:
         if s.get("status") != "planned":
@@ -248,6 +255,10 @@ def auto_complete(sessions: Iterable[dict], activity_counts: Dict[Tuple[Any, int
                 and counts.get((day, int(s["part"])), 0) >= AUTO_COMPLETE_ANSWERS:
             done.append(s["id"])
         elif s.get("activity") == "flashcards" and day in reviewed:
+            done.append(s["id"])
+        elif s.get("activity") in ("voice", "speaking") and day in spoke:
+            done.append(s["id"])
+        elif s.get("activity") == "listening" and day in listened:
             done.append(s["id"])
     return done
 

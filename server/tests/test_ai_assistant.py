@@ -384,6 +384,47 @@ class RouterStreamTests(unittest.TestCase):
         self.assertTrue(body.closed)
 
 
+class TranscribeTests(unittest.TestCase):
+    def setUp(self):
+        self.user = {"id": "u1", "role": "student"}
+        app = FastAPI()
+        app.include_router(ai_assistant.router)
+        app.dependency_overrides[get_current_user] = lambda: self.user
+        self.client = TestClient(app)
+        self.router = StubRouter()
+        self.router.post_audio = AsyncMock(return_value={"text": " hello there ", "language": "en", "seconds": 1.0})
+        patch.object(ai_assistant, "ai_router", self.router).start()
+        patch.object(ai_text, "ai_router", self.router).start()
+        patch.object(ai_text, "global_flags", return_value={"ai_voice": True}).start()
+        self.addCleanup(patch.stopall)
+
+    def post(self, n, qs=""):
+        return self.client.post(f"/api/v1/ai/assistant/transcribe{qs}", content=b"\x01\x00" * (n // 2))
+
+    def test_ok_auto_asks_the_ai_service_to_detect_the_language(self):
+        r = self.post(32000)
+        self.assertEqual((r.status_code, r.json()), (200, {"text": "hello there", "language": "en"}))
+        path, pcm, params = self.router.post_audio.call_args[0][:3]
+        self.assertEqual((path, len(pcm), params), ("/stt/transcribe", 32000, {"language": "auto"}))
+
+    def test_language_forwarded(self):
+        self.post(32000, "?language=vi")
+        self.assertEqual(self.router.post_audio.call_args[0][2], {"language": "vi"})
+        self.assertEqual(self.post(32000, "?language=fr").status_code, 422)
+
+    def test_size_limits(self):
+        self.assertEqual(self.post(1920000).status_code, 200)
+        self.assertEqual(self.post(1920002).status_code, 413)
+        self.assertEqual(self.post(6000).status_code, 422)
+
+    def test_gating_and_errors(self):
+        self.router.post_audio.side_effect = AiTaskError(503, "AI bận")
+        r = self.post(32000)
+        self.assertEqual((r.status_code, r.json()["detail"]), (503, "AI bận"))
+        ai_text.global_flags.return_value = {"ai_voice": False}
+        self.assertEqual(self.post(32000).status_code, 403)
+
+
 class WantsPlanTests(unittest.TestCase):
     def test_only_explicit_schedule_requests_build_a_plan(self):
         from app.routers.ai_assistant import wants_plan

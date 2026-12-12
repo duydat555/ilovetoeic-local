@@ -1750,6 +1750,19 @@ def get_vocabulary(user=Depends(get_current_user)):
     return {"data": rows}
 
 
+def _lock_vocabulary_owners(cursor, word_ids, user_id):
+    """Only the owning student may upsert an existing global word ID."""
+    if not word_ids:
+        return
+    placeholders = ", ".join("%s" for _ in word_ids)
+    cursor.execute(
+        f"SELECT id, user_id FROM user_vocabulary WHERE id IN ({placeholders}) FOR UPDATE",
+        tuple(word_ids),
+    )
+    if any(str(row["user_id"]) != str(user_id) for row in cursor.fetchall()):
+        raise HTTPException(status_code=404, detail="Không tìm thấy từ vựng.")
+
+
 @router.put("/vocabulary/batch")
 def save_vocabulary_batch(
     payload: VocabularyBatchPayload,
@@ -1790,6 +1803,7 @@ def save_vocabulary_batch(
 
     with db.transaction() as conn:
         with conn.cursor() as cursor:
+            _lock_vocabulary_owners(cursor, [item.id for item in unique_items], user["id"])
             cursor.executemany(
                 """
                 INSERT INTO user_vocabulary (
@@ -1798,14 +1812,14 @@ def save_vocabulary_batch(
                     topic_name, difficulty, remembered, bookmarked, created_at
                 ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 ON DUPLICATE KEY UPDATE
-                    id = VALUES(id), phonetic = VALUES(phonetic),
-                    part_of_speech = VALUES(part_of_speech), meaning_vi = VALUES(meaning_vi),
-                    definition_en = VALUES(definition_en), example_en = VALUES(example_en),
-                    example_vi = VALUES(example_vi), synonyms = VALUES(synonyms),
-                    personal_note = VALUES(personal_note), ai_source = VALUES(ai_source),
-                    topic_id = VALUES(topic_id), topic_name = VALUES(topic_name),
-                    difficulty = VALUES(difficulty), remembered = VALUES(remembered),
-                    bookmarked = VALUES(bookmarked)
+                    id = IF(user_id = VALUES(user_id), VALUES(id), id), phonetic = IF(user_id = VALUES(user_id), VALUES(phonetic), phonetic),
+                    part_of_speech = IF(user_id = VALUES(user_id), VALUES(part_of_speech), part_of_speech), meaning_vi = IF(user_id = VALUES(user_id), VALUES(meaning_vi), meaning_vi),
+                    definition_en = IF(user_id = VALUES(user_id), VALUES(definition_en), definition_en), example_en = IF(user_id = VALUES(user_id), VALUES(example_en), example_en),
+                    example_vi = IF(user_id = VALUES(user_id), VALUES(example_vi), example_vi), synonyms = IF(user_id = VALUES(user_id), VALUES(synonyms), synonyms),
+                    personal_note = IF(user_id = VALUES(user_id), VALUES(personal_note), personal_note), ai_source = IF(user_id = VALUES(user_id), VALUES(ai_source), ai_source),
+                    topic_id = IF(user_id = VALUES(user_id), VALUES(topic_id), topic_id), topic_name = IF(user_id = VALUES(user_id), VALUES(topic_name), topic_name),
+                    difficulty = IF(user_id = VALUES(user_id), VALUES(difficulty), difficulty), remembered = IF(user_id = VALUES(user_id), VALUES(remembered), remembered),
+                    bookmarked = IF(user_id = VALUES(user_id), VALUES(bookmarked), bookmarked)
                 """,
                 values,
             )
@@ -1826,7 +1840,7 @@ def save_vocabulary_batch(
                         user_id, word_key, topic_id, topic_name
                     ) VALUES (%s, %s, %s, %s)
                     ON DUPLICATE KEY UPDATE
-                        topic_id = VALUES(topic_id), topic_name = VALUES(topic_name)
+                        topic_id = IF(user_id = VALUES(user_id), VALUES(topic_id), topic_id), topic_name = IF(user_id = VALUES(user_id), VALUES(topic_name), topic_name)
                     """,
                     override_values,
                 )
@@ -1847,44 +1861,47 @@ def save_vocabulary(
     if word_id != payload.id:
         raise HTTPException(status_code=400, detail="Vocabulary ID không khớp.")
     created_at = parse_datetime(payload.createdAt) if payload.createdAt else datetime.utcnow()
-    db.execute(
-        """
-        INSERT INTO user_vocabulary (
-            id, user_id, word, phonetic, part_of_speech, meaning_vi, definition_en,
-            example_en, example_vi, synonyms, personal_note, ai_source, topic_id,
-            topic_name, difficulty, remembered, bookmarked, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE
-            id = VALUES(id), phonetic = VALUES(phonetic),
-            part_of_speech = VALUES(part_of_speech), meaning_vi = VALUES(meaning_vi),
-            definition_en = VALUES(definition_en), example_en = VALUES(example_en),
-            example_vi = VALUES(example_vi), synonyms = VALUES(synonyms),
-            personal_note = VALUES(personal_note), ai_source = VALUES(ai_source),
-            topic_id = VALUES(topic_id), topic_name = VALUES(topic_name),
-            difficulty = VALUES(difficulty), remembered = VALUES(remembered),
-            bookmarked = VALUES(bookmarked)
-        """,
-        (
-            payload.id,
-            user["id"],
-            payload.word.strip(),
-            payload.phonetic,
-            payload.partOfSpeech,
-            payload.meaningVi,
-            payload.definitionEn,
-            payload.exampleEn,
-            payload.exampleVi,
-            json.dumps(payload.synonyms, ensure_ascii=False),
-            payload.personalNote,
-            payload.aiSource,
-            payload.topicId,
-            payload.topicName,
-            payload.difficulty,
-            int(payload.remembered),
-            int(payload.bookmarked),
-            created_at,
-        ),
-    )
+    with db.transaction() as conn:
+        with conn.cursor() as cursor:
+            _lock_vocabulary_owners(cursor, [payload.id], user["id"])
+            cursor.execute(
+                """
+                INSERT INTO user_vocabulary (
+                    id, user_id, word, phonetic, part_of_speech, meaning_vi, definition_en,
+                    example_en, example_vi, synonyms, personal_note, ai_source, topic_id,
+                    topic_name, difficulty, remembered, bookmarked, created_at
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE
+                    id = IF(user_id = VALUES(user_id), VALUES(id), id), phonetic = IF(user_id = VALUES(user_id), VALUES(phonetic), phonetic),
+                    part_of_speech = IF(user_id = VALUES(user_id), VALUES(part_of_speech), part_of_speech), meaning_vi = IF(user_id = VALUES(user_id), VALUES(meaning_vi), meaning_vi),
+                    definition_en = IF(user_id = VALUES(user_id), VALUES(definition_en), definition_en), example_en = IF(user_id = VALUES(user_id), VALUES(example_en), example_en),
+                    example_vi = IF(user_id = VALUES(user_id), VALUES(example_vi), example_vi), synonyms = IF(user_id = VALUES(user_id), VALUES(synonyms), synonyms),
+                    personal_note = IF(user_id = VALUES(user_id), VALUES(personal_note), personal_note), ai_source = IF(user_id = VALUES(user_id), VALUES(ai_source), ai_source),
+                    topic_id = IF(user_id = VALUES(user_id), VALUES(topic_id), topic_id), topic_name = IF(user_id = VALUES(user_id), VALUES(topic_name), topic_name),
+                    difficulty = IF(user_id = VALUES(user_id), VALUES(difficulty), difficulty), remembered = IF(user_id = VALUES(user_id), VALUES(remembered), remembered),
+                    bookmarked = IF(user_id = VALUES(user_id), VALUES(bookmarked), bookmarked)
+                """,
+                (
+                    payload.id,
+                    user["id"],
+                    payload.word.strip(),
+                    payload.phonetic,
+                    payload.partOfSpeech,
+                    payload.meaningVi,
+                    payload.definitionEn,
+                    payload.exampleEn,
+                    payload.exampleVi,
+                    json.dumps(payload.synonyms, ensure_ascii=False),
+                    payload.personalNote,
+                    payload.aiSource,
+                    payload.topicId,
+                    payload.topicName,
+                    payload.difficulty,
+                    int(payload.remembered),
+                    int(payload.bookmarked),
+                    created_at,
+                ),
+            )
     return {"success": True}
 
 

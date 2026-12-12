@@ -6,7 +6,7 @@ import json as jsonlib
 import time
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
-from typing import AsyncIterator, Dict, List, Optional
+from typing import AsyncIterator, Dict, List, Optional, Tuple
 
 import httpx
 
@@ -116,6 +116,20 @@ class AiRouter:
         Raises AiTaskError(status, message): 503 when nothing is reachable, 422 when the service rejects the input
         or the model could not answer.
         """
+        resp = await self._post(path, json=json, content=content, params=params, timeout=timeout)
+        return resp.json()
+
+    async def request_bytes(self, path: str, *, json: Optional[dict] = None, content: Optional[bytes] = None,
+                            params: Optional[dict] = None, timeout: float = 60.0) -> Tuple[bytes, str]:
+        """Same failover as `request`, for endpoints that answer with binary data (speech audio).
+
+        Returns (body, content_type). A 404/405 means this ai-service has no such endpoint: AiTaskError(404).
+        """
+        resp = await self._post(path, json=json, content=content, params=params, timeout=timeout, missing=(404, 405))
+        return resp.content, resp.headers.get("content-type", "application/octet-stream")
+
+    async def _post(self, path: str, *, json: Optional[dict], content: Optional[bytes], params: Optional[dict],
+                    timeout: float, missing: Tuple[int, ...] = ()) -> httpx.Response:
         last_error = "Máy chủ AI chưa sẵn sàng."
         tried: Optional[str] = None
         for _ in range(len(self.endpoints) or 1):
@@ -135,7 +149,9 @@ class AiRouter:
                 last_error = f"Máy chủ AI ({endpoint.label}) không phản hồi."
                 continue
             if resp.status_code == 200:
-                return resp.json()
+                return resp
+            if resp.status_code in missing:
+                raise AiTaskError(404, f"Máy chủ AI ({endpoint.label}) chưa hỗ trợ tính năng này.")
             if resp.status_code in (400, 404, 413, 422):
                 raise AiTaskError(422, "AI chưa xử lý được yêu cầu này, hãy thử lại.")
             if resp.status_code == 503:        # this server is up but lacks the feature; another may have it

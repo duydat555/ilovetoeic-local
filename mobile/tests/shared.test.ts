@@ -92,6 +92,9 @@ describe("local server boundary", () => {
     "https://10.evil.example",
     "http://user:password@localhost:8000",
     "file:///tmp/example",
+    "http://my-mac.tailnet.ts.net:8443",
+    "https://ts.net",
+    "https://evilts.net",
   ])("rejects non-local or credential-bearing origin %s", (url) =>
     expect(isLocalUrl(url)).toBe(false),
   );
@@ -100,6 +103,7 @@ describe("local server boundary", () => {
     "http://10.0.2.2:8000",
     "http://192.168.1.20:8000",
     "http://172.16.0.2:8000",
+    "https://my-mac.tailnet.ts.net:8443",
   ])("permits local origin %s", (url) => expect(isLocalUrl(url)).toBe(true));
   it("rejects a path that changes the configured origin", () => {
     expect(() =>

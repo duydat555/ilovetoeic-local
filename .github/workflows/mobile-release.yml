@@ -68,7 +68,7 @@ jobs:
         working-directory: mobile
         env:
           RAW_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
-          RAW_API: ${{ inputs.api_url }}
+          RAW_API: ${{ inputs.api_url || vars.MOBILE_API_URL }}
         run: node scripts/release-config.mjs "$RAW_VERSION" "${{ github.run_number }}" "$RAW_API"
       - name: Resolve tag
         id: tag
@@ -297,7 +297,7 @@ jobs:
           - **iOS Simulator**: giải nén \`-ios-simulator.zip\` rồi kéo \`ILOVETOEIC.app\` vào Simulator (hoặc \`xcrun simctl install booted ILOVETOEIC.app\`).
           - **iOS thiết bị thật**: file \`.ipa\` chỉ có khi đã cấu hình chứng chỉ ký; chỉ cài được trên máy có trong provisioning profile.
 
-          Máy chủ API: ${API_URL:-mặc định local (127.0.0.1 / 10.0.2.2 cổng 8000)}. Bản này chỉ kết nối máy chủ phát triển nội bộ.
+          Máy chủ API: ${API_URL:-mặc định local (127.0.0.1 / 10.0.2.2 cổng 8000)}. Bản này chỉ kết nối máy chủ phát triển (mạng nội bộ hoặc đường hầm Tailscale *.ts.net), không kết nối production.
           EOF
           FLAGS=()
           [ "$PRERELEASE" = "true" ] && FLAGS+=(--prerelease)

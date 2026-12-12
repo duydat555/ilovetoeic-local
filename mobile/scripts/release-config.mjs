@@ -3,7 +3,7 @@
 // Usage: node scripts/release-config.mjs <version> <buildNumber> [apiUrl]
 // - version: semver "X.Y.Z" (a leading "v" or "mobile-v" is stripped)
 // - buildNumber: positive integer (CI run number) -> iOS buildNumber / Android versionCode
-// - apiUrl: optional EXPO_PUBLIC_API_URL; must pass the shared local-development check.
+// - apiUrl: optional EXPO_PUBLIC_API_URL; must pass the shared local-development check (local network or https://*.ts.net).
 // Writes the resolved values to $GITHUB_OUTPUT when present. Never commits anything.
 import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -35,7 +35,7 @@ function main() {
   const apiUrl = rawApi.trim();
   if (apiUrl && !isLocalUrl(apiUrl))
     throw new Error(
-      "API URL must be a local development origin (localhost, 127.x, 10.x, 172.16-31.x, 192.168.x) without credentials.",
+      "API URL must be a local development origin (localhost, 127.x, 10.x, 172.16-31.x, 192.168.x, or https://*.ts.net Tailscale tunnel) without credentials.",
     );
 
   const config = JSON.parse(readFileSync(appJsonPath, "utf8"));

@@ -9,6 +9,10 @@ export function isLocalUrl(value: string): boolean {
     )
       return false;
     if (["localhost", "[::1]"].includes(url.hostname)) return true;
+    // Tailscale tunnel to the developer machine (HTTPS only, e.g.
+    // https://my-mac.tailnet-name.ts.net:8443). Not a production origin.
+    if (url.protocol === "https:" && url.hostname.endsWith(".ts.net"))
+      return url.hostname.split(".").length >= 3;
     const parts = url.hostname.split(".");
     if (
       parts.length !== 4 ||

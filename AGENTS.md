@@ -17,6 +17,7 @@ Chi tiết theo từng mảng được tách trong `docs/agents/`. Dựa vào lo
 | Deploy, CI/CD, VPS, secrets (chỉ tham khảo từ dự án gốc, không áp dụng cho repo local) | `docs/agents/deployment.md` |
 | Khởi động frontend, màn hình trắng, lỗi tải trang | `docs/agents/frontend-startup.md` |
 | Ứng dụng React Native, Swift, điều hướng native và chia sẻ code web/mobile | `docs/agents/mobile-app.md` |
+| Thiết kế giao diện app mobile: khung màn hình, nút quay lại, nút gọn/menu, thẻ vs danh sách, biểu mẫu, bong bóng chat | `docs/agents/mobile-design.md` |
 | Modal, dialog, animation, motion | `docs/agents/ui-motion.md` |
 | API endpoint, cache logic, performance backend | `docs/agents/backend-api.md` |
 | Thách đấu Arena, ghép trận, cược XP, phòng chơi | `docs/agents/arena.md` |

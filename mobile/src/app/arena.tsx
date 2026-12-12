@@ -3,7 +3,14 @@ import { Alert, Text, TextInput, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Headphones, LockKeyhole, Minus, Plus, Zap } from "lucide-react-native";
-import { Detail, LoadState, Chips, Field, Row } from "../components/detail";
+import {
+  Detail,
+  LoadState,
+  Chips,
+  Field,
+  CardList,
+  Row,
+} from "../components/detail";
 import { PressableScale as Pressable } from "../components/motion";
 import { ActionButton, ActionRow } from "../components/actions";
 import { Card, Copy, Title, Button } from "../components/ui";
@@ -308,22 +315,24 @@ export default function Arena() {
           empty={!history.data?.length}
           emptyText="Chưa có trận đấu. Lịch sử sẽ xuất hiện sau trận đầu tiên."
         >
-          {history.data?.map((m) => (
-            <Row
-              key={m.id}
-              title={`${
-                m.status === "cancelled"
-                  ? "Đã hủy"
-                  : m.winner_id === user?.id
-                    ? "Chiến thắng"
-                    : m.winner_id
-                      ? "Thất bại"
-                      : "Hòa"
-              } · ${m.opponent ? plainName(m.opponent) : "Phòng chờ"}`}
-              subtitle={`${ARENA_MODE_LABELS[m.mode] ?? m.mode} · ${m.score ?? 0} điểm · ${dateText(m.finished_at)}`}
-              right={`${m.xp_delta >= 0 ? "+" : ""}${m.xp_delta} XP`}
-            />
-          ))}
+          <CardList>
+            {history.data?.map((m) => (
+              <Row
+                key={m.id}
+                title={`${
+                  m.status === "cancelled"
+                    ? "Đã hủy"
+                    : m.winner_id === user?.id
+                      ? "Chiến thắng"
+                      : m.winner_id
+                        ? "Thất bại"
+                        : "Hòa"
+                } · ${m.opponent ? plainName(m.opponent) : "Phòng chờ"}`}
+                subtitle={`${ARENA_MODE_LABELS[m.mode] ?? m.mode} · ${m.score ?? 0} điểm · ${dateText(m.finished_at)}`}
+                right={`${m.xp_delta >= 0 ? "+" : ""}${m.xp_delta} XP`}
+              />
+            ))}
+          </CardList>
         </LoadState>
       ) : tab === "leaders" ? (
         <LoadState
@@ -331,14 +340,16 @@ export default function Arena() {
           empty={!leaders.data?.length}
           emptyText="Ngôi vương đang chờ bạn. Hoàn thành trận đầu tiên để có tên trên bảng."
         >
-          {leaders.data?.map((l, i) => (
-            <Row
-              key={l.user_id}
-              title={`${i + 1}. ${plainName(l.name)}`}
-              subtitle={`${l.wins} thắng · ${l.losses} thua · ${l.draws} hòa`}
-              right={`+${format(l.earned_xp)} XP`}
-            />
-          ))}
+          <CardList>
+            {leaders.data?.map((l, i) => (
+              <Row
+                key={l.user_id}
+                title={`${i + 1}. ${plainName(l.name)}`}
+                subtitle={`${l.wins} thắng · ${l.losses} thua · ${l.draws} hòa`}
+                right={`+${format(l.earned_xp)} XP`}
+              />
+            ))}
+          </CardList>
         </LoadState>
       ) : (
         <LoadState
@@ -346,20 +357,22 @@ export default function Arena() {
           empty={!transactions.data?.length}
           emptyText="Chưa có biến động XP từ thách đấu."
         >
-          {transactions.data?.map((t) => (
-            <Row
-              key={t.id}
-              title={
-                t.xp_amount < 0
-                  ? "Tạm giữ XP cược"
-                  : t.xp_amount === 0
-                    ? "Kết thúc trận"
-                    : "Hoàn cược / Nhận thưởng"
-              }
-              subtitle={dateText(t.created_at)}
-              right={`${t.xp_amount >= 0 ? "+" : ""}${t.xp_amount} XP`}
-            />
-          ))}
+          <CardList>
+            {transactions.data?.map((t) => (
+              <Row
+                key={t.id}
+                title={
+                  t.xp_amount < 0
+                    ? "Tạm giữ XP cược"
+                    : t.xp_amount === 0
+                      ? "Kết thúc trận"
+                      : "Hoàn cược / Nhận thưởng"
+                }
+                subtitle={dateText(t.created_at)}
+                right={`${t.xp_amount >= 0 ? "+" : ""}${t.xp_amount} XP`}
+              />
+            ))}
+          </CardList>
         </LoadState>
       )}
     </Detail>

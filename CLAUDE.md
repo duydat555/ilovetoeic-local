@@ -19,6 +19,7 @@ Chi tiết theo từng mảng được tách trong `docs/agents/`. Dựa vào lo
 | Thời khóa biểu, kế hoạch học, nhắc học, xuất .ics | `docs/agents/study-schedule.md` |
 | Bài học Nghe chép / Shadowing / Chỉ xem, chấm phát âm tức thì, micro cho Trợ lý | `docs/agents/shadowing.md` |
 | App mobile iOS/Android (Expo, `mobile/`), test giao diện, phát hành file cài đặt qua GitHub Release | `docs/agents/mobile-app.md` |
+| Thiết kế giao diện app mobile: khung màn hình, nút quay lại, nút gọn/menu, thẻ vs danh sách, biểu mẫu, bong bóng chat | `docs/agents/mobile-design.md` |
 
 ## Quy tắc an toàn (áp dụng chung, luôn đọc trước khi sửa gì)
 

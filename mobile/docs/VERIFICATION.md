@@ -202,3 +202,10 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test` (59 suites / 538 tests) 
 - New `components/actions.tsx` (`ActionButton`, `ActionRow`, `ActionMenu`, `SelectField`, `SearchBox`), `Segmented compact`. Applied to Notebook (reference), Schedule (16 buttons → header menu, week icon buttons, one row per session), Account, Part status, Listening library, Tests tab, Practice levels, History, Wrong questions, Vocabulary library/study/bulk-add/topic, AI flashcards, Dictionary, Word, Arena lobby. Behaviour, API calls and Alert confirmations unchanged; runner screens untouched.
 - Verified on iPhone 13 simulator (screenshots `compact-*.png`): Notebook (+ the "+" menu), Schedule, Listening, Vocabulary study sheet, Tests tab, Practice levels, Vocabulary library. Jest 67 suites / 582 tests, lint and typecheck clean.
 - Not seen on a device: Account, Part status, History, Wrong questions, AI flashcards, Dictionary, Bulk add, Vocabulary topic, Arena lobby (flag off for the QA account), Listening filter rows below the fold, Android. The floating chat bubble can sit over the right edge of list rows.
+
+## 2026-12-13 — Cards instead of divider lists
+
+- New `components/cards.tsx` (`CardGrid`, `CoverCard`, `ListCard`) and `CardList` in `detail.tsx`. `Row` and `PickRow` are now soft cards (no hairline dividers); `ListGroup` keeps its dividers (iOS grouped-settings pattern). Vocabulary library: 2-column cover-card grid (all 18 sets have covers) and, inside a set, a cover hero + numbered topic cards. Grammar, Arena history, Progress use `CardList`. Progress weekly total uses `formatMinutes`.
+- Verified on iPhone 13 simulator (`cards-library.png`, `cards-set.png`, `cards-grammar.png`): library grid, set page, grammar topic cards. Jest 67 suites / 582 tests (the Overview audit test flaked once under load, passed on two reruns and a full rerun), lint and typecheck clean.
+- Not seen on a device: Arena history/leaders, Progress cards after the change, Notebook word cards after the padding fix, Android.
+- Design notes for contributors: `docs/agents/mobile-design.md`.

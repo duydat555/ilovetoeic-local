@@ -14,6 +14,7 @@ import { PressableScale as Pressable } from "./motion";
 import { featureForPath, useFeatureFlags } from "../core/features";
 import { Stack, router, usePathname } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
+import { ListCard } from "./cards";
 import { useSession } from "../core/session";
 import { colors, fonts } from "../core/theme";
 import {
@@ -246,41 +247,14 @@ export function Row({
   right?: string;
   onPress?: () => void;
 }) {
+  // Soft card instead of a hairline-divided row; group several in <CardList>.
   return (
-    <Pressable
-      accessibilityRole={onPress ? "button" : undefined}
-      onPress={onPress}
-      disabled={!onPress}
-      style={({ pressed }) => ({
-        paddingVertical: 16,
-        borderBottomWidth: 1,
-        borderColor: colors.line,
-        flexDirection: "row",
-        gap: 12,
-        alignItems: "center",
-        opacity: pressed ? 0.7 : 1,
-      })}
-    >
-      <View style={{ flex: 1, gap: 4 }}>
-        <Text
-          style={{
-            fontFamily: fonts.medium,
-            fontSize: 16,
-            lineHeight: 25,
-            color: colors.navy,
-          }}
-        >
-          {title}
-        </Text>
-        {subtitle && (
-          <Copy muted small>
-            {subtitle}
-          </Copy>
-        )}
-      </View>
-      {right && <Copy>{right}</Copy>}
-    </Pressable>
+    <ListCard title={title} note={subtitle} right={right} onPress={onPress} />
   );
+}
+/** Vertical stack of cards with a tight 8pt gap (the default screen gap is 20). */
+export function CardList({ children }: React.PropsWithChildren) {
+  return <View style={{ gap: 8 }}>{children}</View>;
 }
 export const json = (method: string, body?: unknown): RequestInit => ({
   method,

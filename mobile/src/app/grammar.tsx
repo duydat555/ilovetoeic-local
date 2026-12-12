@@ -2,7 +2,14 @@ import React, { useState } from "react";
 import { Alert } from "react-native";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { BackLink, Detail, LoadState, Chips, Row } from "../components/detail";
+import {
+  BackLink,
+  Detail,
+  LoadState,
+  Chips,
+  CardList,
+  Row,
+} from "../components/detail";
 import { Button, Card, Copy, Title } from "../components/ui";
 import { colors } from "../core/theme";
 import { errorMessage } from "../core/api";
@@ -76,25 +83,27 @@ function TopicDetail({
         disabled={count === 0}
         onPress={() => go(topicParams(topic, { sourceCategory: category }))}
       />
-      {subtopics.map((s) => (
-        <Row
-          key={s.id}
-          title={s.title_vi}
-          subtitle={s.description_vi}
-          right={`${s.question_count} câu`}
-          onPress={
-            s.question_count > 0
-              ? () =>
-                  go(
-                    topicParams(topic, {
-                      subtopicId: s.id,
-                      sourceCategory: category,
-                    }),
-                  )
-              : undefined
-          }
-        />
-      ))}
+      <CardList>
+        {subtopics.map((s) => (
+          <Row
+            key={s.id}
+            title={s.title_vi}
+            subtitle={s.description_vi}
+            right={`${s.question_count} câu`}
+            onPress={
+              s.question_count > 0
+                ? () =>
+                    go(
+                      topicParams(topic, {
+                        subtopicId: s.id,
+                        sourceCategory: category,
+                      }),
+                    )
+                : undefined
+            }
+          />
+        ))}
+      </CardList>
     </>
   );
 }
@@ -110,21 +119,23 @@ function BankDetail({
     <>
       <BackLink label="Tất cả kho đề" onPress={onBack} />
       <Title small>{bank.set_name}</Title>
-      <Row
-        title="Cả bộ đề"
-        right={`${bank.question_count} câu`}
-        onPress={() => go({ mode: "bank", bankSetId: bank.set_id })}
-      />
-      {(bank.tests || []).map((t) => (
+      <CardList>
         <Row
-          key={t.test_id}
-          title={t.test_name}
-          right={`${t.question_count} câu`}
-          onPress={() =>
-            go({ mode: "bank", bankSetId: bank.set_id, testId: t.test_id })
-          }
+          title="Cả bộ đề"
+          right={`${bank.question_count} câu`}
+          onPress={() => go({ mode: "bank", bankSetId: bank.set_id })}
         />
-      ))}
+        {(bank.tests || []).map((t) => (
+          <Row
+            key={t.test_id}
+            title={t.test_name}
+            right={`${t.question_count} câu`}
+            onPress={() =>
+              go({ mode: "bank", bankSetId: bank.set_id, testId: t.test_id })
+            }
+          />
+        ))}
+      </CardList>
     </>
   );
 }
@@ -181,15 +192,19 @@ function WrongReview() {
             <Copy small muted>
               {MODE_LABEL[m]}
             </Copy>
-            {groups[m].map((section) => (
-              <Row
-                key={section.key}
-                title={section.label}
-                subtitle={section.parentLabel}
-                right={`${section.count} câu`}
-                onPress={() => go({ mode: section.mode, review: section.key })}
-              />
-            ))}
+            <CardList>
+              {groups[m].map((section) => (
+                <Row
+                  key={section.key}
+                  title={section.label}
+                  subtitle={section.parentLabel}
+                  right={`${section.count} câu`}
+                  onPress={() =>
+                    go({ mode: section.mode, review: section.key })
+                  }
+                />
+              ))}
+            </CardList>
           </React.Fragment>
         ),
       )}
@@ -233,41 +248,48 @@ export default function Grammar() {
           (topic ? (
             <TopicDetail topic={topic} onBack={() => setTopicId(null)} />
           ) : (
-            q.data?.topics?.map((t) => (
-              <Row
-                key={t.id}
-                title={t.title_vi}
-                subtitle={t.description_vi}
-                right={`${t.question_count} câu`}
-                onPress={() => setTopicId(t.id)}
-              />
-            ))
+            <CardList>
+              {q.data?.topics?.map((t) => (
+                <Row
+                  key={t.id}
+                  title={t.title_vi}
+                  subtitle={t.description_vi}
+                  right={`${t.question_count} câu`}
+                  onPress={() => setTopicId(t.id)}
+                />
+              ))}
+            </CardList>
           ))}
         {mode === "bank" &&
           (bank ? (
             <BankDetail bank={bank} onBack={() => setBankId(null)} />
           ) : (
-            q.data?.banks?.map((b) => (
+            <CardList>
+              {q.data?.banks?.map((b) => (
+                <Row
+                  key={b.set_id}
+                  title={b.set_name}
+                  subtitle={b.test_count ? `${b.test_count} đề` : undefined}
+                  right={`${b.question_count} câu`}
+                  onPress={() => setBankId(b.set_id)}
+                />
+              ))}
+            </CardList>
+          ))}
+        {mode === "difficulty" && (
+          <CardList>
+            {q.data?.difficulties?.map((d) => (
               <Row
-                key={b.set_id}
-                title={b.set_name}
-                subtitle={b.test_count ? `${b.test_count} đề` : undefined}
-                right={`${b.question_count} câu`}
-                onPress={() => setBankId(b.set_id)}
+                key={d.level}
+                title={d.name_vi}
+                right={`${d.question_count} câu`}
+                onPress={() =>
+                  go({ mode: "difficulty", difficultyLevel: String(d.level) })
+                }
               />
-            ))
-          ))}
-        {mode === "difficulty" &&
-          q.data?.difficulties?.map((d) => (
-            <Row
-              key={d.level}
-              title={d.name_vi}
-              right={`${d.question_count} câu`}
-              onPress={() =>
-                go({ mode: "difficulty", difficultyLevel: String(d.level) })
-              }
-            />
-          ))}
+            ))}
+          </CardList>
+        )}
       </LoadState>
     </Detail>
   );

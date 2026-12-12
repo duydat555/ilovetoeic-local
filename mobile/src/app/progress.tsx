@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { View, Alert } from "react-native";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Detail, LoadState, Field, Row } from "../components/detail";
+import { formatMinutes } from "../features/format-duration";
+import { Detail, LoadState, Field, CardList, Row } from "../components/detail";
 import { Card, Title, Copy, Button } from "../components/ui";
 import { studyTimeService, gamificationService } from "../services/progress";
 import { useSession } from "../core/session";
@@ -97,8 +98,8 @@ export default function Progress() {
               ))}
             </View>
             <Copy muted>
-              {Math.round(weekly.data.data.weeklyTotalMinutes)} phút trong tuần
-              · Mục tiêu {weekly.data.data.dailyGoalMinutes} phút/ngày
+              {formatMinutes(weekly.data.data.weeklyTotalMinutes)} trong tuần ·
+              Mục tiêu {weekly.data.data.dailyGoalMinutes} phút/ngày
             </Copy>
           </>
         )}
@@ -161,14 +162,16 @@ export default function Progress() {
       </LoadState>
       <Title small>Những bước tiến gần đây</Title>
       <LoadState query={xp} empty={!xp.data?.data.length}>
-        {xp.data?.data.map((x) => (
-          <Row
-            key={x.id}
-            title={x.description}
-            subtitle={new Date(x.createdAt).toLocaleString("vi-VN")}
-            right={`${x.xpAmount > 0 ? "+" : ""}${x.xpAmount} XP`}
-          />
-        ))}
+        <CardList>
+          {xp.data?.data.map((x) => (
+            <Row
+              key={x.id}
+              title={x.description}
+              subtitle={new Date(x.createdAt).toLocaleString("vi-VN")}
+              right={`${x.xpAmount > 0 ? "+" : ""}${x.xpAmount} XP`}
+            />
+          ))}
+        </CardList>
       </LoadState>
     </Detail>
   );

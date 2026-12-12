@@ -157,11 +157,10 @@ export function PickRow({
         alignItems: "center",
         gap: 14,
         paddingHorizontal: 16,
+        paddingVertical: 10,
         borderRadius: radius.lg,
         borderCurve: "continuous",
-        backgroundColor: selected ? tint.yellowSoft : "transparent",
-        borderBottomWidth: selected ? 0 : 1,
-        borderBottomColor: colors.border,
+        backgroundColor: selected ? tint.yellowSoft : tint.card,
       }}
     >
       {lead !== undefined && (

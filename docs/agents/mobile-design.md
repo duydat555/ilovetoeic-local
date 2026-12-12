@@ -1,0 +1,120 @@
+# Thiết kế giao diện app mobile (Expo, `mobile/`)
+
+Tài liệu này ghi lại **ngôn ngữ thiết kế** của app học viên để mọi màn hình mới (và mọi agent) làm giống nhau. Quy tắc kỹ thuật/API/phát hành nằm ở `docs/agents/mobile-app.md`; kiểm thử thực tế nằm ở `mobile/docs/VERIFICATION.md`. Khi đổi một quy tắc dưới đây, sửa cả file này.
+
+## 1. Nguyên tắc
+
+1. **Thấy nội dung trước, điều khiển sau.** Danh sách, bài học, thẻ phải hiện ngay ở màn đầu tiên (iPhone 13, 390×844). Phần đầu trang (tìm kiếm, lọc, nút) không quá ~200pt.
+2. **Một việc chính mỗi màn.** Một nút chính nổi bật; việc phụ, hiếm hoặc nguy hiểm vào menu.
+3. **Không lạm dụng một kiểu trình bày.** Không xếp chồng nút to toàn chiều ngang; không biến mọi danh sách thành các hàng kẻ ngang. Chọn kiểu theo nội dung (mục 6).
+4. **Giống nhau trên iOS và Android.** Dùng thành phần dùng chung; không bắt chước kính mờ bằng blur (chỉ thanh tab native và pill onboarding dùng Liquid Glass thật).
+5. **Tiếng Việt cho người học**, không dùng thuật ngữ kỹ thuật (API, token, server…). Test `tests/ui-rules.test.ts` kiểm tra.
+6. **Cho mọi người dùng được:** vùng chạm ≥ 44pt, chữ ≥ 11pt, có `accessibilityRole`/`accessibilityLabel`, tôn trọng Reduce Motion.
+
+## 2. Nền tảng thiết kế (`src/core/theme.ts`)
+
+| Token | Giá trị | Dùng cho |
+|---|---|---|
+| `colors.navy` | `#1B2A4A` | chữ chính, nút chính, công tắc bật |
+| `colors.hero` / `tint.heroEnd` | `#11234A` → `#2C4476` | nền thanh tiêu đề (gradient duy nhất được phép) |
+| `colors.yellow` | `#FFC72C` | điểm nhấn, bong bóng chat, mục đang chọn |
+| `colors.canvas` / `tint.card` | `#F4F6FA` | nền thẻ, ô nhập |
+| `colors.blue` | `#E8F0FB` | thẻ thông tin/gợi ý, tin nhắn |
+| `colors.border`, `colors.line` | `#E2E8F0` | viền mảnh |
+| `colors.textSecondary`, `colors.muted` | `#475569`, `#59677D` | chữ phụ |
+| `colors.red`, `softRed`, `green`, `softGreen` | | lỗi / thành công |
+| `colors.trackOff` | `#CBD5E1` | công tắc tắt |
+
+- **Chữ:** Be Vietnam Pro đóng gói sẵn (`fonts.regular | medium | bold`), giống nhau trên mọi nền tảng. Cỡ thường dùng: 28–32 tiêu đề trang, 17 tiêu đề thẻ, 15 nội dung, 13–14 nút gọn, 12 chú thích (tối thiểu 11).
+- **Bo góc:** `radius.md 14`, `radius.lg 16`, sheet 32; thẻ lớn 18–20; nút tròn 22.
+- **Khoảng cách:** bội số của 4. Khoảng giữa các khối trong trang 20–28; giữa các thẻ trong một danh sách **8** (dùng `CardList`); giữa các ô trong lưới thẻ 12.
+- **Không dùng:** gradient khác nền tiêu đề, biểu tượng lấp lánh (sparkle), blur giả kính.
+- Hình minh hoạ lấy từ Figma đã tải về `mobile/assets/figma/` (không dùng URL tạm).
+
+## 3. Khung màn hình
+
+| Loại | Component | Ghi chú |
+|---|---|---|
+| Tab chính | `TabScreen` (`components/dash.tsx`) | nền tiêu đề gradient 192pt, tờ trắng bo góc đè lên 40pt; có tìm kiếm, chuông, avatar |
+| Trang con đầy đủ | `PageScreen` (`components/sheet-ui.tsx`) hoặc `TabScreen back="…"` | tiêu đề có **nút quay lại ở góc trái** |
+| Trang chi tiết/biểu mẫu | `Detail` (`components/detail.tsx`) | dùng tiêu đề native của Stack (nút back native); tự xử lý bàn phím, đăng nhập, cờ tính năng |
+| Sheet | route `formSheet` trong `_layout.tsx` | có thanh kéo, các mốc 0.4–1; Android tự thành modal |
+| Chat | `/assistant` (formSheet 0.85/1) | mở từ bong bóng nổi |
+
+**Nút quay lại:** nằm **góc trên bên trái** thanh tiêu đề: viên thuốc mờ "‹ Tên màn trước" (`HeaderBack`, 44pt). Không đặt nút/liên kết "‹ …" ở giữa trang. Bước "lên một cấp" trong cùng một màn (ví dụ Ngữ pháp: chuyên đề → danh sách) dùng `BackLink` căn trái. Khi không có lịch sử (mở bằng liên kết), nút đưa về tab chính.
+
+Quy ước trong tab: mỗi tab và route chi tiết phải có đường dẫn riêng (runner là `/practice-runner`, không phải `/practice`). Tab bar là `expo-router/native-tabs`, không thay bằng blur giả.
+
+## 4. Điều khiển gọn (`src/components/actions.tsx`)
+
+Dùng thay cho chồng nút to toàn chiều ngang:
+
+- `ActionButton` — nút 44pt (icon + nhãn ngắn), biến thể `primary | secondary | ghost | danger`, `iconOnly` cho nút tròn.
+- `ActionRow` — hàng bọc dòng (gap 8) giữ các thao tác liên quan trên một dòng.
+- `ActionMenu` — một nút (“＋” hoặc “⋯”, hoặc có nhãn) mở danh sách thao tác ở dưới màn hình. Dùng cho thao tác **phụ, hiếm, phá huỷ**; mục phá huỷ `destructive: true` và vẫn xác nhận bằng `Alert`. Hành động chạy sau khi sheet đóng (test dùng `findBy`).
+- `SelectField` — dropdown chọn một giá trị (bộ lọc, sắp xếp, phạm vi). Dùng khi có >3 lựa chọn hoặc dãy chip chiếm hơn một dòng.
+- `SearchBox` — ô tìm một dòng có icon, đặt **cùng hàng** với bộ lọc.
+- `Segmented compact` (44pt) cho 2–3 lựa chọn ngang; `Field compact` / `lines` cho biểu mẫu dày (ô ngắn xếp 2 cột).
+- Nút lớn toàn chiều ngang (`Button`, `PrimaryButton`) chỉ dành cho **bước tiếp theo duy nhất** của màn.
+
+Mẫu tham khảo: Sổ tay (`vocabulary-notebook.tsx`), Thời khóa biểu (`schedule.tsx`).
+
+## 5. Biểu mẫu và công tắc
+
+- Nhóm ô nhập theo **thẻ có tiêu đề** (xem `word.tsx`: Từ vựng / Nghĩa và cách dùng / Ví dụ / Của riêng bạn). Ô một dòng cao 46, ô nhiều dòng 2 dòng (`lines={2}`).
+- Công tắc dùng `ToggleRow` (`components/toggle.tsx`): cả dòng là vùng bấm, nền navy khi bật. **Không dùng** `@expo/ui` `Switch` (lỗi khoảng cách).
+- Mọi `KeyboardAvoidingView` đặt `behavior` chạy được trên Android (`"height"`).
+
+## 6. Danh sách hay thẻ?
+
+| Nội dung | Trình bày | Component |
+|---|---|---|
+| Có **ảnh bìa** hoặc nhiều thuộc tính (bộ từ, đề thi, phòng) | **Lưới thẻ 2 cột**, ảnh 16:10 trên cùng, tên + dòng phụ bên dưới | `CardGrid` + `CoverCard` (`components/cards.tsx`) |
+| Mục có tiêu đề + mô tả + số liệu, không ảnh (chuyên đề, chủ đề, lịch sử) | **Thẻ mềm một cột**, cách nhau 8pt | `CardList` + `ListCard`/`Row`/`PickRow` |
+| Danh sách dài, đồng nhất, chủ yếu chữ (từ trong sổ tay, nhật ký) | thẻ mềm mỏng hoặc hàng gọn; **không** kẻ ngang dày đặc | `PickRow` |
+| Cài đặt/liên kết nhóm (Hồ sơ, Khám phá) | **một thẻ bo góc, các dòng ngăn bằng đường mảnh** (kiểu iOS grouped) — chỉ trường hợp này dùng đường kẻ | `ListGroup` |
+
+- Nhãn đè lên ảnh bìa bị che chữ trong ảnh: đặt danh mục xuống dòng phụ (“TOEIC · 788 từ”), không phủ lên ảnh.
+- Ảnh từ Google Drive đi qua `mediaUrl(url, "image")`; luôn có màu nền dự phòng khi ảnh chưa tải.
+
+## 6b. Số liệu
+
+- Thời lượng học: `formatMinutes` / `wholeMinutes` (`features/format-duration.ts`) — làm tròn phút nguyên, “2 giờ 5 phút”. Không in số thập phân.
+- XP, điểm dự đoán và độ khó do server tính; app chỉ hiển thị.
+
+## 7. Trợ lý nổi (bong bóng chat)
+
+- `AssistantBubble` (mount một lần trong `_layout.tsx`): nút tròn vàng 56pt ở góc phải, nằm trên thanh tab ở 5 tab; chỉ hiện với học viên đăng nhập có cờ `ai_voice`. Ẩn trên màn làm bài (thi, luyện tập, ngữ pháp, flashcard, quiz, trận đấu), cuộc gọi giọng nói, đăng nhập/giới thiệu (`bubbleHidden`).
+- Bấm → mở `/assistant` dạng sheet: tiêu đề (lịch sử, cuộc trò chuyện mới, đóng), bong bóng tin nhắn (bạn: navy, phải; trợ lý: xám, trái; lỗi: đỏ), câu hỏi gợi ý, ô nhập dán đáy (gọi giọng nói, micro, nhập, gửi/dừng).
+- Sheet chứa ScrollView: giữ `collapsable={false}` cho khung ngoài và tiêu đề, và `contentInsetAdjustmentBehavior="never"`, nếu không tiêu đề bị đè.
+
+## 8. Chuyển động và trợ năng
+
+- Dùng `PressableScale`, `ScreenEnter`, `useListEnter` (`components/motion.tsx`); không dùng `Pressable` trần (test `ui-rules` kiểm tra). Mọi animation tôn trọng Reduce Motion.
+- Mỗi icon tab có biến thể chọn/không chọn khác nhau.
+- Mỗi màn mới trong `src/app/` được `tests/screens.audit.test.tsx` kiểm tự động (khách/học viên × đang tải/lỗi): không “undefined”/“NaN”, vùng chạm ≥ 44pt, chữ ≥ 11pt.
+
+## 9. Việc cần làm khi thêm/sửa màn hình
+
+1. Chọn khung (mục 3) và nút quay lại đúng chỗ.
+2. Đặt tìm kiếm + lọc cùng một hàng; thao tác phụ vào `ActionMenu` (mục 4).
+3. Chọn kiểu trình bày danh sách theo bảng mục 6.
+4. Dùng token màu/chữ/bo góc, không viết cứng giá trị lặp lại.
+5. Chạy `cd mobile && npm run typecheck && npm run lint && npm test` (và `npm run bundle:check` nếu thêm import native).
+6. Xem thực tế trên iPhone 13 simulator (và Android nếu có); ghi vào `mobile/docs/VERIFICATION.md` phần đã kiểm / chưa kiểm.
+
+## 10. Bản đồ file
+
+| File | Nội dung |
+|---|---|
+| `src/core/theme.ts` | màu, bo góc, font |
+| `src/components/ui.tsx` | `Button`, `Card`, `Copy`, `Title`, skeleton, `ui` styles |
+| `src/components/figma-ui.tsx`, `auth.tsx` | nút/ô nhập theo Figma cho đăng nhập và onboarding |
+| `src/components/dash.tsx` | `TabScreen`, `HeaderBack`, thẻ tổng quan, `ListGroup` |
+| `src/components/sheet-ui.tsx` | `PageScreen`, `SheetBody`, `PickRow`, `Segmented`, `StateBlock` |
+| `src/components/detail.tsx` | `Detail`, `Field`, `Chips`, `Row`, `CardList`, `BackLink` |
+| `src/components/actions.tsx` | `ActionButton`, `ActionRow`, `ActionMenu`, `SelectField`, `SearchBox` |
+| `src/components/cards.tsx` | `CardGrid`, `CoverCard`, `ListCard` |
+| `src/components/toggle.tsx` | `ToggleRow`, `SwitchTrack` |
+| `src/components/assistant-bubble.tsx`, `src/app/assistant.tsx` | bong bóng và màn chat |
+| `src/components/motion.tsx` | `PressableScale`, `ScreenEnter` |

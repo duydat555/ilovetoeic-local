@@ -2,7 +2,9 @@ import React, { useEffect, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Alert, View } from "react-native";
-import { Detail, LoadState, Row } from "../components/detail";
+import { CardList, Detail, LoadState } from "../components/detail";
+import { CardGrid, CoverCard, ListCard } from "../components/cards";
+import { Image } from "expo-image";
 import { Volume2 } from "lucide-react-native";
 import {
   ActionButton,
@@ -20,7 +22,8 @@ import {
 } from "../services/pronunciation";
 import { joinParts } from "../features/vocabulary-study";
 import { useSession } from "../core/session";
-import { errorMessage } from "../core/api";
+import { errorMessage, mediaUrl } from "../core/api";
+import { colors } from "../core/theme";
 export default function VocabularyLibrary() {
   const params = useLocalSearchParams<{
     setId?: string;
@@ -151,21 +154,55 @@ export default function VocabularyLibrary() {
         </LoadState>
       ) : setId ? (
         <LoadState query={set} empty={!set.data?.topics?.length}>
-          {set.data?.topics
-            ?.filter((t) => t.name.toLocaleLowerCase("vi").includes(term))
-            .map((t) => (
-              <Row
-                key={t.id}
-                title={t.name}
-                right={`${t.total_words} từ`}
-                onPress={() =>
-                  router.push({
-                    pathname: "/vocabulary-library",
-                    params: { setId, topicId: t.id },
-                  })
-                }
-              />
-            ))}
+          {!!set.data && (
+            <View
+              style={{
+                borderRadius: 20,
+                borderCurve: "continuous",
+                overflow: "hidden",
+                backgroundColor: colors.canvas,
+              }}
+            >
+              {!!mediaUrl(set.data.cover_url, "image") && (
+                <Image
+                  source={{ uri: mediaUrl(set.data.cover_url, "image") }}
+                  style={{ width: "100%", aspectRatio: 16 / 7 }}
+                  contentFit="cover"
+                  accessible={false}
+                />
+              )}
+              <View style={{ padding: 14, gap: 4 }}>
+                <Title small>{set.data.name}</Title>
+                {!!set.data.description && (
+                  <Copy muted small>
+                    {set.data.description}
+                  </Copy>
+                )}
+                <Copy small muted>
+                  {set.data.topics?.length ?? 0} chủ đề · {set.data.total_words}{" "}
+                  từ
+                </Copy>
+              </View>
+            </View>
+          )}
+          <CardList>
+            {set.data?.topics
+              ?.filter((t) => t.name.toLocaleLowerCase("vi").includes(term))
+              .map((t, i) => (
+                <ListCard
+                  key={t.id}
+                  lead={String(i + 1)}
+                  title={t.name}
+                  right={`${t.total_words} từ`}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/vocabulary-library",
+                      params: { setId, topicId: t.id },
+                    })
+                  }
+                />
+              ))}
+          </CardList>
         </LoadState>
       ) : (
         <>
@@ -174,26 +211,34 @@ export default function VocabularyLibrary() {
             empty={!sets.data?.length}
             emptyText="Chưa có bộ từ trong mục này."
           >
-            {sets.data
-              ?.filter((s) =>
-                `${s.name} ${s.description || ""}`
-                  .toLocaleLowerCase("vi")
-                  .includes(term),
-              )
-              .map((s) => (
-                <Row
-                  key={s.id}
-                  title={s.name}
-                  subtitle={s.description}
-                  right={`${s.total_words} từ`}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/vocabulary-library",
-                      params: { setId: s.id },
-                    })
-                  }
-                />
-              ))}
+            <CardGrid>
+              {sets.data
+                ?.filter((s) =>
+                  `${s.name} ${s.description || ""}`
+                    .toLocaleLowerCase("vi")
+                    .includes(term),
+                )
+                .map((s) => (
+                  <CoverCard
+                    key={s.id}
+                    title={s.name}
+                    meta={[
+                      service.categories.find((c) => c.key === s.category)
+                        ?.label,
+                      `${s.total_words} từ`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    imageUri={mediaUrl(s.cover_url, "image")}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/vocabulary-library",
+                        params: { setId: s.id },
+                      })
+                    }
+                  />
+                ))}
+            </CardGrid>
           </LoadState>
         </>
       )}

@@ -119,3 +119,54 @@ Driven by a CGEvent tap tool (Accessibility granted). Screenshots: `screenshots/
 Bug found and fixed: on the schedule screen the week card and the add/edit form card used the canvas colour while `Field` inputs and unselected `Chips` also use canvas, so inputs, the notes box and unselected chips (Tuần trước/Tuần sau, activity chips) were invisible (`qa2-09` before, `qa2-10` after). Both cards now use a white surface with a border. The same Field/Chips-on-canvas-Card pattern may exist on other screens; check them in the next pass.
 
 Observations (not fixed): after choosing an avatar the account page scrolls about 100pt so the preview sits partly under the header until pulled down; the profile card on Cá nhân shows a generic icon while the header shows the avatar. Tooling note: the macOS Vietnamese input method (OpenKey, Telex) rewrites synthetic key events ("ex" becomes a tilde e); typing `exx` yields `ex`.
+
+### Interactive QA pass 3 (agent #2, 2026-12-12, iPhone 13 simulator, local test student)
+
+Driven by the CGEvent tool (Accessibility granted); text was pasted through the sim pasteboard (long-press, Paste) because OpenKey rewrites typed text. Screenshots: `screenshots/qa3-*.png` (20 files, downscaled). Metro had no red errors; ai-service was offline.
+
+| Flow | Result |
+|---|---|
+| WP-A Part 7 passage: answer, check, evidence panel ("Dẫn chứng", paraphrase), key vocabulary list | pass (`qa3-02`) |
+| WP-A long-press on passage -> dictionary with word chips | pass (`qa3-01`) |
+| Practice set (Part 6, 16 q) finish -> result "6/16" saved; History row -> "Xem lại bài" attempt-review (Part breakdown, "Luyện 10 câu sai", filters) | pass (`qa3-03`, `qa3-04`) |
+| attempt-review "Nhờ AI giải thích" with ai-service offline -> "Máy chủ AI chưa sẵn sàng." + "Thử lại" | pass (`qa3-05`) |
+| attempt-review evidence panel inside the review list | UNVERIFIED (only the explanation text and AI button were seen) |
+| WP-D grammar: wrong/right answers, vocab "Lưu" -> "Đã lưu", navigator sheet (filters, jump to Câu 8) | pass (`qa3-06`) |
+| Grammar leave and return: answered state kept ("Đúng 1/3"); it reopens at Câu 1, not at the last position | pass, minor observation |
+| Grammar "Ôn câu sai": count drops after a correct re-answer; "Xóa lịch sử câu sai" confirm dialog then cleared | pass (`qa3-07`) |
+| Voice settings sheet: persona, style, speed 1.2x, subtitles toggle; kept after leaving the screen and after an app restart | pass (`qa3-08`) |
+| Voice call start / failure with ai-service offline | FAIL in simulator: see "Native crash" below. Offline-server message UNVERIFIED |
+| WP-B bulk add: paste 5 lines, translate (one line "Từ điển đang bận" shown with edit/retry), "Lưu 4 từ vào sổ tay" | pass (`qa3-09`, `qa3-10`) |
+| Vocabulary modes recall (wrong path), scramble (tiles, correct path), fill (correct), cloze (wrong path), guess (hint + "Mình chưa nhớ") | pass (`qa3-12`, `qa3-13`) |
+| Vocabulary-match full game 6/6 incl. a wrong pair (streak reset) and summary | pass (`qa3-14`) |
+| Notebook multi-select: "Chọn nhiều từ", select 3, confirm "Xóa 3 từ?", list shows 3 left (only words added by this test deleted) | pass (`qa3-15`) |
+| WP-C listening: TOEIC chip shows Part chips + "Đề thi" test picker, Test 3 + Part 2 filters, "Đổi bài khác" reshuffles the random mix, skill picker (Shadowing) persists across app restart, difficulty sort shows "Dễ" first | pass (`qa3-16`) |
+| Listening: category picker ("Đề ETS 2026 (40)") | pass; "Cần ôn" status chip and the Cần ôn row UNVERIFIED (no due lessons for this account) |
+| "Ghi chú của tôi": note added in a lesson ("Đã lưu ghi chú."), listed on the notes screen, tapping it opens the lesson at the sentence | pass (`qa3-17`) |
+| Lesson long-press on the English sentence -> dictionary | pass |
+| Shadowing "Bắt đầu nói" / "Nghe lại giọng mình" | FAIL in simulator (same native crash); replay UNVERIFIED |
+| Schedule: invalid minutes now shows "Số phút phải từ 10 đến 180." (inputs and chips visible) | pass after fix (`qa3-19`) |
+| Profile tab card shows the avatar | pass after fix (`qa3-18`) |
+| Soft keyboard covering inputs (bulk-add, grammar, schedule) | UNVERIFIED: Device Hub kept the hardware keyboard attached; cmd+K and cmd+shift+K did not show the software keyboard |
+| Content under native headers | pass on every screen seen (no content hidden under headers at rest) |
+| Account page: preview hidden under the header after picking a photo | NOT FIXED (see below) |
+
+Native crash (not fixed): in the simulator, "Bắt đầu trò chuyện" (voice) and "Bắt đầu nói" (shadowing) terminate the app right after microphone permission is granted: `NSException ... required condition is false: IsFormatSampleRateAndChannelCountValid(format)` from expo-audio's `AudioStream.start()` (`inputNode.installTap` with the hardware input format, which has 0 Hz when the simulator has no usable input). It reproduced three times. It cannot be caught from JavaScript. Real devices have a valid input, but the same exception can occur on a device while a phone call or another app holds the microphone. Suggested follow-up (not done here, needs a decision): patch expo-audio or guard `useAudioStream` start behind a native check of the input format. The shadowing/voice mic path therefore has NOT been exercised at runtime.
+
+Bugs found and fixed
+1. Inputs and unselected chips were invisible on any canvas-coloured Card (the pattern from pass 2 exists in many screens because `Field`/`Chips` use the canvas colour). Fixed at the source: `ui.input` and `ui.chip` now have a 1 px `colors.border` border (selected chips use navy). Regression test in `tests/schedule-contrast.test.ts`. Commit `13919bf`.
+2. LogBox "Route X has no presentation option, so it is shown as a modal because a modal screen is below it" appeared during normal use: `vocabulary-quiz`, `vocabulary-match` (and `flashcards`) are only opened from the `vocabulary-study` formSheet. They are now declared `presentation: "modal"` with a visible "Đóng" button (before, the only way out was swiping the sheet). Regression test added. Commit `13919bf`.
+3. Schedule form: invalid or empty fields silently disabled the save button. A message now explains the first problem (`features/schedule-validation.ts`, `tests/schedule-validation.test.ts`). Commit `fdc4c2e`.
+4. Cá nhân profile card showed a generic icon instead of the avatar; it now shows the avatar when one exists. Commit `fdc4c2e`.
+
+Not fixed / observations
+- Account page scroll after picking a photo: the page is at offset 0 (about 100 pt too far) when the picker closes. A programmatic `scrollTo({y: -inset})` is clamped by React Native to the unadjusted content inset, so two attempts (scroll after 400 ms, Keyboard.dismiss) did not help and were reverted. Needs a different approach (for example render the avatar editor outside the scrolled content or use `contentOffset` through a native inset).
+- History shows `completedAt` in UTC on the screens that format server timestamps without a time zone (for example "13:53" for a 20:53 local attempt): the API returns naive UTC strings and the app parses them as local time. Not fixed; affects `history.tsx`, `progress.tsx`, `xp-history.tsx`, `notifications.tsx`, `community.tsx`, `ranking.tsx`, `tests.tsx`. Needs a shared `parseServerDate` that appends `Z` when no offset is present, plus a check against what the API returns for each field.
+- `usePreventRemove` dev warning ("`repeat` ... `preventRemove` is still `true`") appears when leaving an exam/practice/voice screen through the "Rời bài" dialog. The screen does leave; only the dev warning is noisy.
+- Deep links opened while a formSheet is on top (for example `vocabulary-notebook` over `vocabulary-bulk-add`) render the new route as a modal with the route name as a header (`qa3-11`). Only reachable through deep links.
+- Bulk add (`SheetBody` + `KeyboardAvoidingView`) and other formSheets do not use `automaticallyAdjustKeyboardInsets`; with the soft keyboard they may need a manual scroll. Not verifiable here.
+- First tap after a screenshot or a scroll is sometimes dropped by the injection tool (re-send); not an app bug.
+
+Test data left on the local account: one saved Part 6 practice attempt ("Test 1", 6/16), notebook words Error / order / schedule, one listening note ("street"), grammar local progress cleared, ranking name `Qa_K38`, schedule sessions from pass 2.
+
+Checks: `npm run typecheck`, `npm run lint`, `npm test` (59 suites / 538 tests) green after the fixes.

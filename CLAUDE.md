@@ -17,6 +17,8 @@ Chi tiết theo từng mảng được tách trong `docs/agents/`. Dựa vào lo
 | Chạy local bằng Docker (MySQL/Redis/backend/frontend), import dump DB trên Mac | `docs/agents/local-docker.md` |
 | Xưởng nội dung AI của admin: tải audio/video, phụ đề tự động, timeline, Word, soạn câu hỏi | `docs/agents/content-studio.md` |
 | Thời khóa biểu, kế hoạch học, nhắc học, xuất .ics | `docs/agents/study-schedule.md` |
+| Bài học Nghe chép / Shadowing / Chỉ xem, chấm phát âm tức thì, micro cho Trợ lý | `docs/agents/shadowing.md` |
+| App mobile iOS/Android (Expo, `mobile/`), test giao diện, phát hành file cài đặt qua GitHub Release | `docs/agents/mobile-app.md` |
 
 ## Production safety (áp dụng chung, luôn đọc trước khi sửa gì)
 

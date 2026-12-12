@@ -40,23 +40,35 @@ Chi tiết ở docstring đầu `ai-service/app/voice/session.py`.
 | ai-service (VAD, tách câu, session, barge-in, WS) | `cd ai-service && python -m unittest discover -s tests` |
 | Relay backend (auth, cờ, failover, lưu lịch sử) | `cd server && python tests/test_ai_voice_relay.py` |
 | Reducer trạng thái client | `cd client && node --test tests/voice-reducer.test.mjs` |
-| Trình duyệt thật, micro giả, mock WS | build, `npx vite preview --port 5175`, rồi `node tests/voice-mode.browser.mjs` (ảnh ở `.playwright-mcp/voice-audit/`) |
+| Trình duyệt thật, micro giả, mock WS | build, `npx vite preview --port 5175`, rồi `node tests/assistant-voice.browser.mjs` |
 
 ## Chạy ai-service trên Mac mini
 
 ```bash
 cd ai-service
-scripts/setup_mac.sh                 # brew (python@3.12, ffmpeg, espeak-ng, ollama), venv, thư viện, tải giọng nói, ollama pull
+scripts/setup_mac.sh                 # brew (python@3.12, ffmpeg, espeak-ng), Ollama chính thức (install_ollama.sh), venv, thư viện, tải giọng nói, ollama pull
 .venv/bin/python scripts/doctor.py   # kiểm tra thật: Ollama, TTS, STT (TTS rồi STT), LLM, một lượt nói trọn vẹn
 scripts/install_launchd.sh           # tự chạy khi đăng nhập và tự dựng lại khi sập (gỡ: --uninstall)
 .venv/bin/python scripts/e2e_voice_client.py   # nói thật qua WebSocket: Anh, Việt, nói chen, gõ chữ, tổng kết
 ```
 
-- Model (profile `mac`): LLM `qwen3:14b` (Ollama, `keep_alive=-1`), STT `mlx-whisper large-v3-turbo`, TTS Anh Kokoro-82M (`kokoro-onnx`), TTS Việt **VieNeu-TTS v3 Turbo** (ONNX, 48 kHz, Apache-2.0; Piper `vi_VN-vais1000-medium` vẫn còn làm phương án nhẹ). File giọng nằm ở `ai-service/models/` (không commit), tải bằng `scripts/download_models.py` (tải tiếp được khi đứt mạng).
+- Model (profile `mac`): LLM `gemma4:26b-mlx` (Ollama, runner MLX, `keep_alive=-1`; xem mục "Đổi LLM sang Gemma 4 (MLX)"), STT `mlx-whisper large-v3-turbo`, TTS Anh Kokoro-82M (`kokoro-onnx`), TTS Việt **VieNeu-TTS v3 Turbo** (ONNX, 48 kHz, Apache-2.0; Piper `vi_VN-vais1000-medium` vẫn còn làm phương án nhẹ). File giọng nằm ở `ai-service/models/` (không commit), tải bằng `scripts/download_models.py` (tải tiếp được khi đứt mạng).
 - Token: `ai-service/.env` (`AI_SERVICE_TOKEN`), phải trùng `AI_SERVICE_TOKEN` trong `.env` gốc cho Docker. Không commit.
 - Mặc định `ai-service` nghe `127.0.0.1:8100`. Backend trong Docker gọi qua `http://host.docker.internal:8100` (Docker Desktop chuyển tiếp về loopback của Mac). Muốn laptop gọi tới Mac qua Tailscale: đặt `AI_BIND_HOST` thành địa chỉ Tailscale khi chạy.
-- LaunchAgent chỉ chạy **sau khi đăng nhập**. Mac mini không màn hình cần bật tự đăng nhập, hoặc chuyển sang LaunchDaemon. Ollama chạy bằng `brew services` (log: `~/Library/Logs/ilovetoeic-ai-service.log` cho ai-service).
+- LaunchAgent chỉ chạy **sau khi đăng nhập**. Mac mini không màn hình cần bật tự đăng nhập, hoặc chuyển sang LaunchDaemon. Ollama chạy bằng LaunchAgent `com.ilovetoeic.ollama` (log: `~/Library/Logs/ilovetoeic-ollama.log`; ai-service log: `~/Library/Logs/ilovetoeic-ai-service.log` cho ai-service).
 - Khởi động ép chạy một lượt sinh thật 1 token (`OllamaLLM.warmup`); chỉ nạp model thôi thì lượt đầu vẫn chậm ~3 giây.
+
+## Giải phóng RAM khi không dùng
+
+Model chiếm rất nhiều RAM (Ollama ~20 GB, ai-service ~6 GB; Mac 32 GB sẽ căng nếu để mãi). Quy tắc: **không dùng 60 phút thì tự giải phóng**.
+
+- **LLM (Ollama):** `keep_alive = "60m"` trong `config.mac.toml`. Hết 60 phút không có yêu cầu thì Ollama tự nhả model; lần sau nạp lại mất vài giây. Đừng đặt lại `-1`.
+- **ai-service:** `app/idle.py` + `run_service.sh` (`AI_IDLE_EXIT_MINUTES`, mặc định 60, `0` = không bao giờ thoát). Sau 60 phút không có yêu cầu nào, tiến trình tự thoát sạch (SIGTERM) và trả toàn bộ RAM. `/health` không tính là hoạt động (kiểm tra sức khỏe không được giữ model sống); phiên nói chuyện (WebSocket) đang mở luôn tính là đang dùng.
+- **Bật/tắt thủ công:** `ai-service/scripts/ai.sh start | stop [--all] | status`. `start` bật Ollama + ai-service và chờ tới khi sẵn sàng (~25 s); `stop` nhả LLM khỏi RAM và tắt ai-service (`--all` tắt cả Ollama, vốn chỉ ~15 MB); `status` cho biết đang nạp gì và liệt kê các máy chủ model lạ (`mlx_lm`, `llama-server`…) còn chạy.
+- **LaunchAgent** (`install_launchd.sh`): không tự chạy lúc đăng nhập (`RunAtLoad` false) và chỉ dựng lại khi sập (`KeepAlive` chỉ khi thoát lỗi), nên không hồi sinh sau khi đã tự thoát vì rảnh. Nếu agent bị tắt (`launchctl print-disabled`), `ai.sh start` tự chạy nền bằng tiến trình thường; cơ chế tự thoát giống nhau.
+- Sau khi tự thoát hoặc `ai.sh stop`, các tính năng AI trên web báo "máy AI chưa sẵn sàng" cho tới khi chạy `ai.sh start`. Web chưa tự bật được ai-service.
+- Bẫy đã gặp: `ps`/`RSS` chỉ thấy vài chục MB vì model MLX nằm ở bộ nhớ GPU dùng chung; hãy xem **Activity Monitor** hoặc `memory_pressure` để biết RAM thật. Một `mlx_lm server` chạy tay quên tắt từng chiếm 5,8 GB (không thuộc repo): dùng `ai.sh status` để phát hiện.
+- Test: `ai-service/tests/test_idle.py`.
 
 ## Giọng tiếng Việt (VieNeu-TTS)
 
@@ -65,6 +77,14 @@ scripts/install_launchd.sh           # tự chạy khi đăng nhập và tự d�
 - Câu tiếng Việt có chen từ tiếng Anh (ví dụ "invoice", "schedule") được đọc tự nhiên; STT nghe lại đúng 100% trong `doctor.py`.
 - Engine không có tham số tốc độ nói: `speed` chỉ áp dụng cho giọng tiếng Anh (Kokoro).
 - Bẫy đã gặp: onnxruntime ≥ 1.2x từ chối nạp model qua bộ nhớ đệm Hugging Face vì liên kết tượng trưng ("External data path escapes model directory"). Vì vậy file nằm ở `models/vieneu` và `models/moss-codec` dưới dạng file thật, và `vieneu_tts.py` trỏ codec về đó.
+
+## Giọng trợ lý "Quang Anh" (giọng tự có, nhân bản từ mẫu)
+
+- Mặc định trò chuyện dùng giọng **Quang Anh** cho cả tiếng Việt lẫn tiếng Anh (`[tts] default_voice` trong `config.mac.toml`). Người học vẫn chọn được giọng khác trong cài đặt; chọn "Mặc định" là giọng này.
+- Cách làm: VieNeu-TTS v3 Turbo nhân bản giọng từ một đoạn mẫu ngắn, **không huấn luyện**. Mẫu nằm ở `ai-service/models/voices/quang-anh/ref.wav` (+ `voice.json` `{"name": "Quang Anh"}`), nằm trong `models/` nên **không commit** (giọng không công khai). Thêm giọng khác = thêm một thư mục cùng cấu trúc, không cần sửa code. Chỉ thêm giọng bạn có quyền dùng.
+- Engine chỉ lấy tối đa **8 giây** mẫu, nên chọn đoạn là bước quyết định chất lượng. Đã chọn đoạn 23,26-28,20 s của file gốc (46 s, "Trong bài thử nghiệm, Kiri…") bằng cách thử 12 đoạn ứng viên, tổng hợp 3 câu thử mỗi đoạn rồi chấm độ giống giọng (embedding người nói so với trung bình cả bản ghi) và độ lên xuống cao độ. Kết quả: độ giống ~0,77-0,83, cao độ biến thiên ~4,4 bán cung (bản gốc 5,5: engine nén nhẹ biểu cảm). Thử trộn embedding trung bình vào đoạn mẫu cho độ giống nhỉnh hơn nhưng giọng phẳng hơn, nên không dùng.
+- Đo trên Mac: khởi động nạp mẫu ~3 s; câu 2,5 s âm thanh có chunk đầu sau 0,07 s, xong sau 0,32 s. STT nghe lại đúng cả câu Việt, Anh và câu Việt xen Anh. Tiếng Anh bằng giọng này có nhẹ giọng Việt; muốn giọng Mỹ chuẩn thì chọn `am_michael`.
+- Máy không có thư mục giọng (laptop dự phòng) tự dùng giọng mặc định cũ, không lỗi. Test: `ai-service/tests/test_custom_voice.py`.
 
 ## Chữ Hán / Hàn / Nhật không được lọt ra màn hình
 
@@ -124,7 +144,7 @@ Backend (`server/app/routers/ai_text.py`, prefix `/api/v1/ai`), dùng chung flag
 
 ## Phase 3: chấm phát âm, thi thử Speaking và Writing
 
-Trang `/ai-practice` ("Luyện nói & viết AI", chung flag `ai_voice`) có 4 tab: Phát âm, Speaking, Writing, Lịch sử.
+**Trang `/ai-practice` ("Luyện viết AI") đã bị gỡ khỏi web và mobile** (route web chuyển hướng về `/assistant`; liên kết "writing" của thời khóa biểu cũng trỏ `/assistant`). Các endpoint `/api/v1/ai/practice` và chấm phát âm ở ai-service được giữ nguyên, chưa có giao diện nào dùng; mô tả dưới đây là phần backend.
 
 **Chấm phát âm** (`ai-service/app/pronunciation/`):
 - Model `facebook/wav2vec2-lv-60-espeak-cv-ft` (Apache-2.0, ~1,3GB, tải bằng `scripts/download_models.py` vào `models/wav2vec2-phoneme`, cần `transformers` và torch; chạy trên MPS, nạp ~4s, chấm ~1s/câu). Bật bằng mục `[pronunciation]` trong `config.mac.toml`; bỏ mục này để tắt. Thiếu model thì ai-service vẫn chạy, endpoint trả 503.
@@ -180,3 +200,47 @@ Backend: `server/app/routers/ai_assistant.py` (prefix `/api/v1/ai/assistant`, ta
 - **Lộ trình học (marker `[[PLAN]]`)**: khi người học xin lịch/lộ trình, model viết 2-4 câu tổng quan rồi kết thúc bằng `[[PLAN]]`. Server giữ lại phần đuôi có thể là đầu marker nên marker không bao giờ tới client (kể cả khi bị cắt giữa hai delta), và tin lưu DB không có marker. Sau đó gọi `/text/study_plan` (tuần suy ra từ hội thoại, mặc định 4, kẹp 1-8; `daily_minutes` từ `user_study_goals`, mặc định 30; `start_date` = thứ Hai tới, hoặc hôm nay nếu là thứ Hai), chuẩn hóa bằng `services/schedule.normalize_plan(raw, start_date, daily_minutes)` (import lười qua `ai_assistant.normalize_plan_fn`) rồi gửi sự kiện `plan`. Task lỗi hoặc `normalize_plan` ném `ValueError` → sự kiện `error` "Chưa tạo được kế hoạch, hãy thử lại." nhưng câu trả lời vẫn giữ. Plan không lưu theo tin nhắn (chưa có cột), nên mở lại hội thoại cũ sẽ không còn thẻ plan. Có thêm task `plan_adjust` ở ai-service (điều chỉnh tuần sau từ kết quả tuần trước), chưa có endpoint backend gọi.
 - **Giới hạn**: mỗi người dùng một luồng trả lời cùng lúc (lượt thứ hai → 429 "Bạn đang có một câu trả lời đang chạy."; khóa tự hết hạn sau 10 phút); khâu tạo plan mất thêm ~30-90s sau khi chat xong (không có sự kiện tiến độ, nginx cần `proxy_read_timeout` đủ dài và tắt buffering; header `X-Accel-Buffering: no` đã đặt).
 - Test: `ai-service/tests/test_chat_plan.py` (`/chat/stream`, `study_plan`, `plan_adjust`), `server/tests/test_ai_assistant.py` (sự kiện, marker, 404/429, lịch sử, ngữ cảnh, `AiRouter.stream`).
+
+
+## Đổi LLM sang Gemma 4 (MLX) và Ollama chính thức
+
+Máy: Mac mini **M6 32GB** (băng thông bộ nhớ ~170GB/s). Model chạy: **`gemma4:26b-mlx`** (MoE ~4B tham số hoạt động, 18GB, runner MLX). Quay lại model cũ: sửa `model = "qwen3:14b"` trong `ai-service/config.mac.toml` rồi khởi động lại ai-service (qwen3:14b vẫn còn trên đĩa).
+
+**Vì sao phải dùng Ollama chính thức, không dùng Homebrew:** bản Homebrew thiếu `libollama_xgrammar.dylib` (Homebrew/homebrew-core#302645), nên model MLX không ép được `format` JSON schema (lỗi `structured output is unavailable` hoặc bỏ qua schema). Mọi tác vụ JSON của web (chấm bài, thẻ ôn, kế hoạch học, kiểm duyệt, Studio...) cần schema. `scripts/install_ollama.sh [phiên bản]` cài bản tarball chính thức (kiểm checksum, ghim phiên bản, `~/.local/opt/ollama/`) thành LaunchAgent. Biến môi trường trong plist: `OLLAMA_CONTEXT_LENGTH=8192`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`. CLI: `~/.local/bin/ollama` (hoặc `ollama-official`).
+
+**Điểm khác của runner MLX đã gặp và cách xử lý:**
+| Hiện tượng | Xử lý |
+|---|---|
+| Bỏ qua `num_ctx` trong request, tự cấp context 32K (model chiếm 28GB, swap dồn lên 16GB) | Đặt `OLLAMA_CONTEXT_LENGTH=8192` ở mức server: còn 18GB, swap về ~4GB |
+| Ép schema nhưng đầu ra đôi khi nhả khoảng trắng vô tận hoặc lặp chữ trong chuỗi tới hết `num_predict` (30-60 giây rồi JSON hỏng) | `OllamaLLM._complete_structured` đọc dạng stream, ngắt khi có ≥120 ký tự trắng liên tiếp hoặc 30 ký tự cuối lặp ≥4 lần trong 300; `repair_truncated_json` giữ các phần tử đã hoàn chỉnh; hỏi lại 1 lần (`run_task`) |
+| Nhiệt độ thấp (0.2) làm vòng lặp xảy ra ~25% lần sinh câu hỏi | `structured_min_temperature = 0.7`, `top_p = 0.95`, `top_k = 64` (khuyến nghị của Gemma 4) và `repeat_penalty = 1.1`. Đo 12 lần sinh câu hỏi: không phạt lặp 7/12 đủ 3 câu và 3 lần chậm >25s; `repeat_penalty 1.1` 11/12 và không lần chậm nào (1.05: 10/12, presence 0.6: 8/12, nhiệt độ 1.0: 6/12) |
+| **Prefix cache của runner MLX tối đa 8GiB cố định, không bao giờ trả lại, không có biến môi trường chỉnh** ([ollama#18131](https://github.com/ollama/ollama/issues/18131), [#17924](https://github.com/ollama/ollama/issues/17924)). Mỗi yêu cầu cộng thêm ~0,12GB nên model từ 18GB lên 26-28GB, trên máy 32GB bận sẽ dồn sang swap | **Cố ý không xử lý.** Từng làm một "người gác bộ nhớ" tự dỡ rồi nạp lại model khi máy thiếu RAM, nhưng nạp lại mất 10-15s (yêu cầu đến lúc đó phải chờ) nên đã gỡ bỏ theo yêu cầu: chấp nhận swap. Chỉ giữ `OLLAMA_CONTEXT_LENGTH=8192` để KV cache không lớn thêm. Nếu cần xử lý sau này: chuyển sang `gemma4:26b` GGUF (llama.cpp, upstream báo không phình bộ nhớ nhưng chưa đo tốc độ) hoặc dỡ model thủ công bằng `ollama stop gemma4:26b-mlx` khi máy chậm |
+| Đầu ra JSON xuống dòng, thụt lề rồi kẹt | `COMPACT_JSON` thêm vào mọi system prompt: "một dòng, không xuống dòng, đủ mọi trường" |
+| Model bỏ trường không bắt buộc (`sources` của `grammar_answer`) | Đưa vào `required` |
+| Mọi tác vụ JSON phải có giới hạn token | `DEFAULT_OPTIONS`/`TASK_OPTIONS`/`task_options()` trong `text/tasks.py`; số câu hỏi Studio cắt đúng số yêu cầu |
+
+**Số đo thật (Mac mini M6, Gemma 4 MLX so với qwen3:14b GGUF):** dịch 0,5s; giải thích ~4s (trước 10-20s); chấm Writing/Speaking ~4s (trước 10-22s); thẻ ôn 4,4s (8/8 hợp lệ); soạn 3 câu hỏi ~11s, thành công 10/10 (trước ~2 phút); kế hoạch học 2 tuần 13-18s qua ai-service, 37s cả luồng chat (trước 115-154s); trợ lý chat chữ đầu 0,8-1,7s khi đã nóng. `doctor.py` có thêm kiểm tra structured output và báo kích thước/context của model đang chạy.
+
+**Giới hạn còn lại:** (1) Khi một lần sinh vẫn lặp và bị cắt, `run_task` hỏi lại nên lần đó chậm hơn (đã không còn thấy lần chậm nào trong 12 lần đo với `repeat_penalty 1.1`, nhưng mẫu nhỏ). (2) Bộ nhớ model phình dần tới ~26-28GB khi dùng lâu và máy sẽ dùng swap (không có cơ chế tự giải phóng); muốn về 18GB thì `ollama stop gemma4:26b-mlx` (lần gọi sau tự nạp lại, mất 10-15s). (3) `/api/chat` của runner MLX không đọc `num_ctx` theo request, chỉ theo `OLLAMA_CONTEXT_LENGTH` của server. (4) `doctor.py` "Full turn" vẫn FAIL (~2,5s so với mục tiêu 2,1s gồm 0,6s chờ hết câu): các chặng đo riêng lẻ gồm STT ~0,4s, câu đầu của LLM 0,15-0,46s, TTS ~0,35s; chưa tìm ra nguyên nhân phần còn lại (nghi ngờ do chấm độ rõ từng từ ở chế độ nói), chưa sửa.
+
+## Speaking Hub phía ai-service (Phase 0+1, ĐÃ GỠ khỏi client/server, code còn nhưng không dùng)
+
+Hợp đồng cũ (settings `kind/ref/plan`, sự kiện `mission_update`/`help`/`rescue_ack`, `summary.report`, các task JSON mới) từng nằm ở `speaking-hub.md` (nay chỉ còn ghi chú gỡ, xem [`shadowing.md`](shadowing.md)); phần này chỉ ghi cách `ai-service` hiện thực, đừng lặp lại hợp đồng.
+
+- `app/voice/prompts.py`: `plan_prompt()` ghép scene, thẻ nhân vật, cụm mục tiêu, ký ức, lập trường tranh luận, level vào system prompt. **Văn bản nhiệm vụ không bao giờ vào prompt** (AI không thể lộ hay lái về nhiệm vụ); chỉ code theo dõi. Không có `plan`/`kind` thì prompt y như cũ.
+- `app/voice/session.py`: `opening` của plan được AI nói trước (không tốn lượt LLM); daily kết thúc sau 3 lượt hoặc ~75 giây, debate sau `max_rounds` (prompt thêm lượt chốt). `rescue` bật cờ một lượt: STT tự nhận ngôn ngữ, prompt lượt đó bảo AI nói lại ý bằng tiếng Anh ngắn.
+- Việc phụ (`mission_check`, `help`) chỉ chạy trong khoảng lặng sau khi AI nói xong, vì runner MLX xử lý từng yêu cầu một. Người học bắt đầu nói thì `mission_check` bị hủy (thử lại sau lượt sau), `help` đang chạy được xếp lại sau câu trả lời. Khớp cụm (`app/voice/missions.py`) do code làm ngay khi nhận lời nói, chỉ nhiệm vụ không có `phrases` mới hỏi LLM.
+- Đo lường bằng code, không để LLM bịa: `app/voice/fluency.py` (từ, wpm, ngập ngừng > 1 s, từ đệm), `app/voice/sounds.py` (âm yếu từ điểm phát âm). Mốc thời gian từng từ lấy từ cùng một lượt Whisper (`STTResult.words`, chỉ có khi `word_confidence`); hub kind khác `talk` luôn bật nó. Không có mốc từ thì `pauses` là `null`.
+- Chấm phát âm: mỗi lượt tiếng Anh tối đa 1 mẫu, chạy nền khi AI bắt đầu nói (`scorer` truyền vào `VoiceSession`), tối đa 10 mẫu/buổi, lỗi thì bỏ qua. Điểm `pronunciation` trong báo cáo chỉ lấy từ đây, không có dữ liệu thì `null`.
+- `finish()`: chỉ khi settings có `kind`/`plan` và người học nói ≥ 2 lượt mới gọi thêm `session_report` (thêm một lần gọi LLM sau tóm tắt cũ); lỗi thì vẫn gửi `report` với phần code đã tính, `scores: null`. Ghép báo cáo ở `app/voice/report.py`.
+- Task mới `speak_help`, `session_report`, `mission_check`, `scenario_generate` nằm trong `app/text/tasks.py` (qua `run_task`, có giới hạn `num_predict`). Test: `tests/test_speaking_hub.py`, `tests/test_speaking_tasks.py`.
+
+## Shadowing realtime phía ai-service (`WS /shadow/ws`)
+
+Hợp đồng giao diện (khung `start/stop/cancel`, sự kiện `ready/partial/final/timeout/error`, trạng thái từ `ok/bad/current/pending`, task `sentence_vocab`) nằm ở [`shadowing.md`](shadowing.md); phần này chỉ ghi cách hiện thực, đừng lặp lại hợp đồng.
+
+- Code: `ai-service/app/pronunciation/shadow.py` (`ShadowSession`, không phụ thuộc transport), endpoint trong `app/main.py`, căn chỉnh trong `app/pronunciation/align.py` (`align_prefix`). Không dùng Whisper hay LLM.
+- **Căn chỉnh tiền tố**: so chuỗi âm vị nghe được với âm vị của cả câu mẫu nhưng cho phép phần đuôi của câu mẫu không khớp (không tốn chi phí). Từ chưa tới là `pending`, không bị tính sai. Từ cuối cùng có âm thanh mà mới khớp < 60% số âm vị của nó là `current` (chưa chấm); các từ trước `cursor` chấm bằng cùng hàm với `/pronunciation/score` (cùng nhóm âm tương đương cho giọng Mỹ/Anh, cùng `TIPS_VI`), `ok` nếu ≥ 70.
+- **Partial**: mỗi ~350 ms *thời gian âm thanh* nhận được, chạy `PhonemeScorer.recognise_phonemes` (thread) trên âm thanh đến hiện tại; đang chạy thì bỏ qua, không xếp hàng. Lượt dài hơn 10 s chỉ nhận dạng 10 s cuối (căn chỉnh bỏ qua đầu câu, giữ trạng thái từ các từ đã biết từ partial trước).
+- **Final**: `PhonemeScorer.score` trên cả lượt, nên bằng đúng kết quả `/pronunciation/score`. Tự kết thúc khi VAD năng lượng thấy im lặng ≥ 800 ms sau khi nói (VAD riêng cho shadow, không dùng `min_silence_ms` của `[vad]`), khi `stop`, hoặc đủ 30 s; 12 s không có tiếng thì `timeout`.
+- Giới hạn: khung âm thanh ≤ 64 KB, khung điều khiển ≤ 2 KB, khung hỏng chỉ trả `error` (không đóng kết nối). `PhonemeScorer` có khóa suy luận riêng nên chấm giọng Voice và shadow không chạy mô hình đồng thời.

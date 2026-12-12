@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nghe & Shadowing · Thư viện</title>
+<link rel="stylesheet" href="shared.css"><link rel="stylesheet" href="v2.css"><link rel="stylesheet" href="coach.css">
+</head>
+<body>
+<header class="top"><div class="top-in">
+ <a class="logo" href="index.html"><i>T</i>TOEICMaster</a>
+ <div class="crumb"><span>/</span><span>Nghe &amp; Shadowing</span></div>
+ <span class="sp"></span>
+ <button class="btn sm" id="notes-open" aria-haspopup="dialog"><svg class="ico sm" viewBox="0 0 24 24"><path d="M15 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg><span class="d-only">Ghi chú của tôi</span><span class="badge" id="notes-n">4</span></button>
+ <button class="icon-btn" data-theme-toggle></button>
+</div></header>
+
+<main class="lib" id="main">
+ <div class="page-h">
+  <div><h1>Luyện nghe hôm nay</h1><p>Chọn kỹ năng bạn muốn rèn, hoặc tiếp tục bài đang học dở.</p></div>
+ </div>
+
+ <section class="hero" id="hero" aria-label="Tiếp tục và mục tiêu hôm nay"></section>
+
+ <section class="sec" aria-labelledby="h-skill">
+  <div class="sec-h"><div><h2 id="h-skill">Bạn muốn luyện gì?</h2><p>Mỗi kỹ năng là một cách học khác nhau. Chọn một kỹ năng, các bài bên dưới sẽ mở thẳng vào đó.</p></div></div>
+  <div class="skills" id="skills" role="group" aria-label="Kỹ năng luyện tập"></div>
+  <div class="skill-note" id="skill-note" aria-live="polite"></div>
+ </section>
+
+ <section class="sec" id="sec-review" aria-labelledby="h-review">
+  <div class="sec-h"><div><h2 id="h-review">Ôn lại</h2><p>Những bài còn câu yếu, đã vài ngày chưa chạm vào.</p></div><div class="rail-btns d-only" data-rail="review"><button class="icon-btn" data-dir="-1" aria-label="Trước"></button><button class="icon-btn" data-dir="1" aria-label="Sau"></button></div></div>
+  <div class="rail" id="rail-review" tabindex="-1"></div>
+ </section>
+
+ <section class="sec" aria-labelledby="h-video">
+  <div class="sec-h"><div><h2 id="h-video">Từ video &amp; podcast</h2><p>Bài do giáo viên dựng từ video, podcast thật. Nghe giọng tự nhiên, nhiều ngữ cảnh.</p></div><div style="display:flex;gap:12px;align-items:center"><a class="link d-only" href="#browse" data-src="studio">Xem tất cả</a><div class="rail-btns d-only" data-rail="video"><button class="icon-btn" data-dir="-1" aria-label="Trước"></button><button class="icon-btn" data-dir="1" aria-label="Sau"></button></div></div></div>
+  <div class="rail" id="rail-video" tabindex="-1"></div>
+ </section>
+
+ <section class="sec" aria-labelledby="h-ets">
+  <div class="sec-h"><div><h2 id="h-ets">Đề ETS 2026 theo Part</h2><p>Luyện nghe đúng dạng đề thi, từng Part một.</p></div></div>
+  <div class="parts" id="parts"></div>
+ </section>
+
+ <section class="sec" id="browse" aria-labelledby="h-all" style="scroll-margin-top:72px">
+  <div class="sec-h" style="margin-bottom:0"><div><h2 id="h-all">Tất cả bài học</h2></div></div>
+  <div class="fbar" id="fbar">
+   <div class="fr">
+    <label class="search"><svg class="ico sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input id="q" type="search" placeholder="Tìm bài, ví dụ: Part 3, phỏng vấn" aria-label="Tìm bài học" autocomplete="off"><kbd class="d-only">/</kbd></label>
+    <div class="chips d-only" id="src" role="group" aria-label="Nguồn bài"></div>
+    <button class="btn m-only" id="fopen" style="min-height:44px;flex:none;position:relative" aria-haspopup="dialog"><svg class="ico sm" viewBox="0 0 24 24"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>Lọc<span class="badge" id="fcount" hidden>0</span></button>
+    <label class="sel d-only"><span>Xếp theo</span><select id="sort" aria-label="Sắp xếp"><option value="rec">Gợi ý cho bạn</option><option value="new">Mới nhất</option><option value="lv">Độ khó tăng dần</option><option value="prog">Tiến độ cao trước</option></select><svg class="ico sm" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></label>
+   </div>
+   <div class="chips m-only" id="src-m" role="group" aria-label="Nguồn bài"></div>
+   <div class="fr2 d-only" id="fr2"></div>
+   <div class="active" id="active" aria-live="polite"></div>
+  </div>
+  <div class="res-h"><div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><h3 style="font-size:16px;font-weight:800" id="res-t"></h3><small id="res-s" class="num"></small></div><div class="seg vseg" id="view" role="group" aria-label="Kiểu hiển thị"><button data-v="grid" aria-pressed="true" aria-label="Lưới"></button><button data-v="list" aria-pressed="false" aria-label="Danh sách"></button><button data-v="level" aria-pressed="false" aria-label="Theo độ khó"></button></div></div>
+  <div id="results" aria-live="polite"></div>
+  <div class="more" id="more" hidden><button class="btn" id="more-b">Xem thêm bài</button></div>
+ </section>
+</main>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="notes" role="dialog" aria-modal="true" aria-labelledby="nt-t" aria-hidden="true">
+ <div class="drawer-h"><div><h2 id="nt-t">Ghi chú của tôi</h2><p>Những câu bạn đã đánh dấu khi học. Bấm để mở đúng bài.</p></div><button class="icon-btn" id="notes-x" aria-label="Đóng"></button></div>
+ <div class="drawer-b" id="notes-b"></div>
+</aside>
+<div class="sheet" id="fsheet" role="dialog" aria-modal="true" aria-labelledby="fs-t" aria-hidden="true">
+ <div style="display:flex;justify-content:space-between;align-items:center"><h2 id="fs-t">Bộ lọc</h2><button class="icon-btn" id="fs-x" aria-label="Đóng"></button></div>
+ <div id="fs-b"></div>
+ <div class="foot"><button class="btn" id="fs-clear">Xóa lọc</button><button class="btn primary" id="fs-ok">Xem bài</button></div>
+</div>
+
+<div class="tw"><div class="tw-p" id="tw-p"><span class="eyebrow">Xem trạng thái</span>
+ <div class="seg" id="tw-s" style="display:grid"><button data-s="normal" aria-pressed="true">Bình thường</button><button data-s="loading" aria-pressed="false">Đang tải</button><button data-s="empty" aria-pressed="false">Chưa có bài</button></div>
+ <button class="btn sm" id="tw-tour" style="width:100%">Xem hướng dẫn lần đầu</button><div class="seg" id="tw-n" style="display:grid"><button data-n="1" aria-pressed="true">Có bài đang học</button><button data-n="0" aria-pressed="false">Người mới</button></div>
+</div><button class="tw-t" id="tw-t" aria-expanded="false">Tweaks</button></div>
+
+<script src="shared.js"></script><script src="icons2.js"></script><script src="coach.js"></script><script src="library.js"></script>
+</body></html>

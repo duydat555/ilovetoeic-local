@@ -16,6 +16,7 @@ Chi tiết theo từng mảng được tách trong `docs/agents/`. Dựa vào lo
 | Schema DB, migration, backup, connection pool, cache DB | `docs/agents/database.md` |
 | Deploy, CI/CD, VPS, secrets, tài nguyên server | `docs/agents/deployment.md` |
 | Khởi động frontend, màn hình trắng, lỗi tải trang | `docs/agents/frontend-startup.md` |
+| Ứng dụng React Native, Swift, điều hướng native và chia sẻ code web/mobile | `docs/agents/mobile-app.md` |
 | Modal, dialog, animation, motion | `docs/agents/ui-motion.md` |
 | API endpoint, cache logic, performance backend | `docs/agents/backend-api.md` |
 | Thách đấu Arena, ghép trận, cược XP, phòng chơi | `docs/agents/arena.md` |

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thiết kế Shadowing và Trợ lý giọng nói</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+main{max-width:1040px;margin:0 auto;padding:56px 24px 80px}
+h1{font-size:40px;letter-spacing:-.03em;line-height:1.1;font-weight:800}
+.lede{margin-top:12px;color:rgb(var(--color-text-secondary));font-size:17px;max-width:620px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:36px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-top:36px}
+a.c{display:flex;flex-direction:column;gap:6px;padding:22px;border-radius:22px;text-decoration:none;color:inherit;background:rgb(var(--color-bg-surface));border:1px solid rgb(var(--color-border-subtle));transition:transform .3s var(--ease-out),box-shadow .3s,border-color .2s}
+a.c:hover{transform:translateY(-3px);box-shadow:var(--shadow-pop);border-color:rgb(var(--color-text-faint)/.4)}
+a.c .n{width:36px;height:36px;border-radius:11px;background:rgb(var(--color-brand-primary)/.2);color:rgb(var(--color-brand-strong));display:grid;place-items:center;margin-bottom:8px}
+a.c b{font-size:17px;letter-spacing:-.01em}a.c p{color:rgb(var(--color-text-secondary));font-size:14px}a.c code{font-size:12px;color:rgb(var(--color-text-faint))}
+.hint{margin-top:32px;color:rgb(var(--color-text-faint));font-size:13px;line-height:1.8}
+@media(max-width:700px){.grid{grid-template-columns:1fr}h1{font-size:30px}}
+</style></head>
+<body><main>
+<div class="top"><span class="eyebrow">Bản thiết kế · tương tác được</span><button class="icon-btn" data-theme-toggle></button></div>
+<h1>Shadowing và Trợ lý giọng nói</h1>
+<p class="lede">Giao diện mới cho luyện nói: thư viện bài, ba chế độ học trong một bài, và trò chuyện bằng giọng nói với trợ lý. Mọi trang đều có chế độ sáng/tối, dùng được trên điện thoại (390px) và máy tính (1280px).</p>
+<div class="grid">
+<a class="c" href="lesson-shadowing.html"><span class="n" data-ic="mic"></span><b>Bài học · Shadowing</b><p>Bấm micro (hoặc phím R) để xem chấm điểm phát âm trực tiếp, từng từ chuyển xanh hoặc đỏ.</p><code>lesson-shadowing.html</code></a>
+<a class="c" href="lesson-dictation.html"><span class="n" data-ic="pencil"></span><b>Bài học · Nghe chép</b><p>Điền các từ còn thiếu trong câu, gợi ý, kiểm tra bằng Ctrl + Enter.</p><code>lesson-dictation.html</code></a>
+<a class="c" href="lesson-watch.html"><span class="n" data-ic="eye"></span><b>Bài học · Chỉ xem</b><p>Video với phụ đề song ngữ chạy theo từng từ và bản ghi lời bấm để nhảy tới câu.</p><code>lesson-watch.html</code></a>
+<a class="c" href="library.html"><span class="n" data-ic="grid"></span><b>Thư viện Shadowing</b><p>Lọc theo chủ đề, độ khó, tìm kiếm; dải “Tiếp tục học” và thẻ bài có vòng tiến độ.</p><code>library.html</code></a>
+<a class="c" href="assistant-voice.html"><span class="n" data-ic="wave"></span><b>Trợ lý · Chế độ giọng nói</b><p>Ô nhập có micro đọc chính tả, và nút Chế độ giọng nói mở toàn màn hình với quả cầu phản ứng theo giọng.</p><code>assistant-voice.html</code></a>
+<a class="c" href="assistant-voice.html?voice=1"><span class="n" data-ic="phone-off"></span><b>Trợ lý · mở thẳng chế độ giọng nói</b><p>Đường tắt để xem màn hình giọng nói; bấm Kết thúc để thấy thẻ tóm tắt hiện trong cuộc trò chuyện.</p><code>assistant-voice.html?voice=1</code></a>
+</div>
+<p class="hint">Gợi ý: thêm <code>?theme=dark</code> vào địa chỉ để mở giao diện tối. Dữ liệu và việc chấm điểm đều là mô phỏng.</p>
+</main>
+<script src="shared.js"></script>
+<script>document.querySelectorAll('[data-ic]').forEach(e=>e.innerHTML=icon(e.dataset.ic));initTheme()</script>
+</body></html>

@@ -59,3 +59,13 @@ practice_level ngày D done khi có >= 10 câu trả lời của part đó trong
 
 ## .ics
 RFC 5545: CRLF, gấp dòng 75 octet (không cắt giữa ký tự UTF-8), escape `, ; \` và xuống dòng, VTIMEZONE Asia/Ho_Chi_Minh (+07:00), UID `{id}@ilovetoeic`, `DTSTART;TZID=...`, `DURATION:PT{m}M`, VALARM `-PT15M`.
+
+## Tự hoàn thành buổi Voice/Speaking
+- `schedule.auto_complete(..., speaking_dates=())`: buổi `voice` hoặc `speaking` (đã tới ngày, đang `planned`) tự thành `done` nếu ngày đó có buổi shadowing (`user_listening_progress.mode = 'shadowing'`, giờ Việt Nam). Không còn đọc `speaking_sessions` (bảng giữ nguyên, không dùng).
+- Link của buổi: `speaking` mở `/listening`, `voice` mở `/assistant`.
+
+## Shadowing (server)
+
+- `schedule.auto_complete(..., speaking_dates, listening_dates)`: buổi `listening` đã lên lịch tự chuyển `done` khi ngày đó (giờ Việt Nam) người dùng có tiến độ trong `user_listening_progress` (`last_studied_at` lưu UTC, router cộng 7 giờ khi gom theo ngày).
+- Ngày có tiến độ chế độ `shadowing` cũng tính cho buổi `speaking`/`voice` (gộp vào `speaking_dates`).
+- Truy vấn nằm trong try/except trong `_auto_complete_week` (`server/app/routers/schedule.py`): lỗi chỉ ghi log, không làm hỏng `/week`.

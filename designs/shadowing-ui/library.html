@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thư viện Shadowing</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+.top{position:sticky;top:0;z-index:30;background:rgb(var(--color-bg-canvas)/.88);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid rgb(var(--color-border-subtle))}
+.top-in{max-width:1200px;margin:0 auto;padding:0 24px;height:64px;display:flex;align-items:center;gap:16px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.02em;font-size:16px;text-decoration:none;color:inherit}
+.logo i{width:30px;height:30px;border-radius:9px;background:rgb(var(--color-brand-primary));color:rgb(var(--color-brand-ink));display:grid;place-items:center;font-style:normal;font-size:15px}
+.crumb{color:rgb(var(--color-text-faint));font-weight:500;display:flex;gap:10px;align-items:center}
+.sp{flex:1}
+main{max-width:1200px;margin:0 auto;padding:40px 24px 80px}
+h1{font-size:40px;line-height:1.1;letter-spacing:-.03em;font-weight:800}
+.lede{margin-top:10px;color:rgb(var(--color-text-secondary));font-size:17px;max-width:560px;text-wrap:pretty}
+.head{display:flex;gap:24px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+.mini{display:flex;gap:28px}
+.mini div b{display:block;font-size:26px;font-weight:800;letter-spacing:-.03em;line-height:1.1}
+.mini div span{font-size:12.5px;color:rgb(var(--color-text-faint));font-weight:600}
+h2{font-size:18px;font-weight:700;letter-spacing:-.01em}
+.sec{margin-top:40px}
+.sec-h{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:14px}
+.sec-h small{color:rgb(var(--color-text-faint));font-weight:600}
+/* continue strip */
+.cont{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ccard{display:flex;gap:16px;align-items:center;padding:14px;border-radius:20px;text-decoration:none;color:inherit;position:relative;transition:transform .25s var(--ease-out),border-color .2s,box-shadow .25s}
+.ccard:hover{transform:translateY(-2px);border-color:rgb(var(--color-text-faint)/.5);box-shadow:var(--shadow-pop)}
+.ccard .th{width:132px;aspect-ratio:16/10;border-radius:12px;overflow:hidden;flex:none;position:relative}
+.ccard .info{flex:1;min-width:0}
+.ccard .info h3{font-size:15.5px;font-weight:700;letter-spacing:-.01em;line-height:1.3}
+.ccard .info p{font-size:13px;color:rgb(var(--color-text-secondary));margin-top:3px}
+.bar{height:5px;border-radius:5px;background:rgb(var(--color-bg-elevated));margin-top:12px;overflow:hidden}
+.bar i{display:block;height:100%;background:rgb(var(--color-brand-primary));border-radius:5px}
+.go{width:44px;height:44px;border-radius:50%;background:rgb(var(--color-brand-primary));color:rgb(var(--color-brand-ink));display:grid;place-items:center;flex:none;transition:transform .25s var(--ease-spring)}
+.ccard:hover .go{transform:scale(1.1)}
+.go .ico{fill:currentColor;margin-left:2px}
+/* filters */
+.filters{display:flex;flex-direction:column;gap:14px;margin-top:40px;position:sticky;top:64px;z-index:20;background:rgb(var(--color-bg-canvas)/.92);backdrop-filter:blur(10px);padding:14px 0 12px;border-bottom:1px solid transparent}
+.frow{display:flex;gap:12px;align-items:center}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex:1;padding:2px}
+.chips::-webkit-scrollbar{display:none}
+.search{display:flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:12px;border:1px solid rgb(var(--color-border-subtle));background:rgb(var(--color-bg-surface));width:280px;color:rgb(var(--color-text-faint));transition:border-color .2s,box-shadow .2s}
+.search:focus-within{border-color:rgb(var(--color-brand-primary));box-shadow:0 0 0 3px rgb(var(--color-brand-primary)/.25)}
+.search input{border:0;outline:0;background:transparent;flex:1;min-width:0;font-size:14px}
+.search input::placeholder{color:rgb(var(--color-text-faint))}
+/* grid */
+.lessons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:18px}
+.lcard{display:flex;flex-direction:column;border-radius:22px;overflow:hidden;text-decoration:none;color:inherit;background:rgb(var(--color-bg-surface));border:1px solid rgb(var(--color-border-subtle));transition:transform .3s var(--ease-out),box-shadow .3s,border-color .2s;animation:rise .45s var(--ease-out) both}
+.lcard:hover{transform:translateY(-4px);box-shadow:var(--shadow-pop);border-color:rgb(var(--color-text-faint)/.4)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.thumb2{position:relative;aspect-ratio:16/9;overflow:hidden}
+.thumb2 svg{width:100%;height:100%;display:block;transition:transform .6s var(--ease-out)}
+.lcard:hover .thumb2 svg{transform:scale(1.05)}
+.pill{position:absolute;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:8px;font-size:11.5px;font-weight:700;background:rgb(15 23 42/.62);color:#fff;backdrop-filter:blur(6px)}
+.pill.tl{left:12px;top:12px}.pill.br{right:12px;bottom:12px}
+.pill.video{background:rgb(var(--color-brand-primary));color:rgb(var(--color-brand-ink))}
+.lbody{padding:16px 18px 18px;display:flex;flex-direction:column;gap:10px;flex:1}
+.lbody h3{font-size:16px;font-weight:700;letter-spacing:-.01em;line-height:1.35;text-wrap:balance}
+.meta{display:flex;gap:10px;align-items:center;color:rgb(var(--color-text-faint));font-size:12.5px;font-weight:600}
+.meta span{display:inline-flex;gap:4px;align-items:center}
+.lfoot{margin-top:auto;display:flex;align-items:center;gap:12px;padding-top:12px;border-top:1px solid rgb(var(--color-border-subtle))}
+.lfoot .t{flex:1;font-size:12.5px;color:rgb(var(--color-text-secondary));font-weight:600}
+.lfoot .t b{color:rgb(var(--color-text-primary))}
+.lv{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:700;border:1px solid rgb(var(--color-border-subtle));color:rgb(var(--color-text-secondary))}
+.lv i{display:inline-flex;gap:2px}.lv i b{width:4px;height:10px;border-radius:2px;background:rgb(var(--color-border-subtle))}
+.lv i b.on{background:rgb(var(--color-brand-primary))}
+.rg{position:relative;width:38px;height:38px;flex:none}
+.rg svg{width:100%;height:100%;transform:rotate(-90deg)}
+.rg circle{fill:none;stroke-width:4.5;stroke-linecap:round}
+.rg .b{stroke:rgb(var(--color-bg-elevated))}.rg .f{stroke:rgb(var(--color-brand-primary));transition:stroke-dashoffset .9s var(--ease-out)}
+.rg.done .f{stroke:rgb(var(--color-accent-green))}
+.rg b{position:absolute;inset:0;display:grid;place-items:center;font-size:9.5px;font-weight:800}
+.empty{grid-column:1/-1;text-align:center;padding:60px 0;color:rgb(var(--color-text-secondary))}
+@media (max-width:1023px){.lessons{grid-template-columns:repeat(2,minmax(0,1fr))}.cont{grid-template-columns:1fr}}
+@media (max-width:640px){
+ .top-in{padding:0 14px}.crumb span:last-child{display:none}
+ main{padding:24px 16px 60px}h1{font-size:30px}.lede{font-size:15px}
+ .mini{gap:22px;width:100%}
+ .lessons{grid-template-columns:1fr;gap:14px}
+ .cont{display:flex;overflow-x:auto;margin:0 -16px;padding:2px 16px 8px;scroll-snap-type:x mandatory;scrollbar-width:none}.cont>*{flex:0 0 86%;scroll-snap-align:start}
+ .ccard .th{width:96px}
+ .frow{flex-wrap:wrap}.search{width:100%;order:-1}
+ .filters{top:64px;margin-top:28px}
+ .chips{margin:0 -16px;padding:2px 16px}
+ .diff{width:100%}.diff button{flex:1}
+}
+</style></head>
+<body>
+<header class="top"><div class="top-in">
+ <a class="logo" href="index.html"><i>T</i>TOEICMaster</a>
+ <div class="crumb"><span>/</span><span>Luyện nói</span></div>
+ <span class="sp"></span>
+ <button class="icon-btn" data-theme-toggle></button>
+</div></header>
+<main>
+ <div class="head">
+  <div><div class="eyebrow" style="margin-bottom:10px">Luyện nói · Shadowing</div><h1>Thư viện Shadowing</h1>
+  <p class="lede">Nghe người bản xứ nói, lặp lại từng câu và nhận điểm phát âm ngay. Chọn một bài hợp với trình độ của bạn.</p></div>
+  <div class="mini"><div><b class="num">12</b><span>bài học</span></div><div><b class="num">3</b><span>đang học</span></div><div><b class="num" style="color:rgb(var(--color-brand-strong))">186</b><span>XP tuần này</span></div></div>
+ </div>
+
+ <section class="sec" aria-labelledby="h-cont"><div class="sec-h"><h2 id="h-cont">Tiếp tục học</h2><small>2 bài đang dở</small></div><div class="cont" id="cont"></div></section>
+
+ <div class="filters" id="filters">
+  <div class="frow"><label class="search"><svg class="ico sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input id="q" type="search" placeholder="Tìm bài học, ví dụ: phỏng vấn" aria-label="Tìm bài học"></label>
+   <div class="seg diff" id="diff" role="group" aria-label="Độ khó"><button data-d="all" aria-pressed="true">Mọi mức</button><button data-d="1" aria-pressed="false">Dễ</button><button data-d="2" aria-pressed="false">Vừa</button><button data-d="3" aria-pressed="false">Khó</button></div></div>
+  <div class="chips" id="topics" role="group" aria-label="Chủ đề"></div>
+ </div>
+ <div class="sec-h" style="margin-top:8px"><h2 id="count-h">Tất cả bài học</h2><small id="count-s" class="num"></small></div>
+ <div class="lessons" id="lessons" aria-live="polite"></div>
+</main>
+<script src="shared.js"></script>
+<script>
+const TOPICS=['Tất cả','Công sở','Phỏng vấn','Du lịch','Mua sắm','Họp & thuyết trình','Tin tức','Đời sống'];
+const COL={a:['#1b2a4a','#ffc72c','#2a4474','#f4f6fa'],b:['#33476f','#ffd13f','#1b2a4a','#e9edf5'],c:['#27455e','#7fd1b2','#1b3347','#e6f4ee'],d:['#4a3a1f','#ffc72c','#2d2413','#fff4cc'],e:['#3a3f52','#c9d2e3','#252a3a','#eef1f7'],f:['#2d4a3e','#ffc72c','#1d3028','#e8f3ed']};
+const L=[
+ ['Họp nhóm hàng tuần: lên lịch và báo cáo','Công sở',2,'a',14,'1:23',5,true,'Office English'],
+ ['Phỏng vấn xin việc: giới thiệu bản thân','Phỏng vấn',2,'b',18,'2:05',9,true,'Career Talk'],
+ ['Đặt phòng khách sạn qua điện thoại','Du lịch',1,'c',12,'1:10',12,true,'Travel Basics'],
+ ['Trả lời khách hàng khiếu nại','Công sở',3,'d',22,'3:12',0,true,'Office English'],
+ ['Thuyết trình kết quả kinh doanh quý','Họp & thuyết trình',3,'e',26,'3:48',0,true,'Biz Present'],
+ ['Mua sắm và đổi trả hàng','Mua sắm',1,'f',10,'0:58',10,false,'Daily English'],
+ ['Hỏi đường và đi lại ở sân bay','Du lịch',1,'c',13,'1:16',3,true,'Travel Basics'],
+ ['Bản tin: thị trường lao động tăng trưởng','Tin tức',3,'e',20,'2:40',0,false,'News Slow'],
+ ['Gọi điện hẹn lịch với đối tác','Công sở',2,'a',15,'1:35',0,true,'Office English'],
+ ['Câu hỏi phỏng vấn thường gặp','Phỏng vấn',2,'b',24,'3:02',0,true,'Career Talk'],
+ ['Nói chuyện phiếm ở tiệc công ty','Đời sống',1,'f',11,'1:02',0,false,'Daily English'],
+ ['Đàm phán hợp đồng và điều khoản','Họp & thuyết trình',3,'d',28,'4:10',0,true,'Biz Present']];
+function thumb(c,i){const [bg,ac,dk,lt]=COL[c];const s=i*37%5;
+ return `<svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="320" height="180" fill="${bg}"/><rect y="118" width="320" height="62" fill="${dk}"/>
+ <circle cx="${50+s*30}" cy="52" r="22" fill="${ac}" opacity=".95"/><rect x="${190-s*8}" y="34" width="96" height="62" rx="8" fill="${lt}" opacity=".95"/><rect x="${202-s*8}" y="46" width="52" height="7" rx="3.5" fill="${bg}" opacity=".5"/><rect x="${202-s*8}" y="60" width="72" height="7" rx="3.5" fill="${bg}" opacity=".3"/><rect x="${202-s*8}" y="74" width="40" height="7" rx="3.5" fill="${ac}"/>
+ <circle cx="${80+s*14}" cy="112" r="26" fill="#e9b88d"/><rect x="${50+s*14}" y="132" width="60" height="50" rx="24" fill="${ac}"/><circle cx="${240-s*6}" cy="116" r="24" fill="#c98f66"/><rect x="${212-s*6}" y="134" width="56" height="50" rx="24" fill="${lt}" opacity=".8"/></svg>`}
+const ring=(p)=>{const c=2*Math.PI*15;return `<span class="rg ${p>=100?'done':''}"><svg viewBox="0 0 38 38"><circle class="b" cx="19" cy="19" r="15"/><circle class="f" cx="19" cy="19" r="15" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-p/100)}"/></svg><b class="num">${p>=100?'✓':p+'%'}</b></span>`};
+const lvl=n=>`<span class="lv"><i>${[1,2,3].map(k=>`<b class="${k<=n?'on':''}"></b>`).join('')}</i>${['Dễ','Vừa','Khó'][n-1]}</span>`;
+const st={t:'Tất cả',d:'all',q:''};
+const rows=L.map(r=>({title:r[0],topic:r[1],lv:r[2],c:r[3],n:r[4],dur:r[5],done:r[6],video:r[7],ch:r[8]}));
+function card(r,i){const p=Math.round(r.done/r.n*100);return `<a class="lcard" href="lesson-shadowing.html" style="animation-delay:${Math.min(i,8)*40}ms"><div class="thumb2">${thumb(r.c,i)}${r.video?`<span class="pill tl video">${icon('video','sm')}Có video</span>`:''}<span class="pill br num">${icon('clock','sm')}${r.dur}</span></div>
+ <div class="lbody"><div class="meta"><span>${r.topic}</span><span>·</span><span>${r.ch}</span></div><h3>${r.title}</h3><div class="meta"><span class="num">${r.n} câu</span>${lvl(r.lv)}</div>
+ <div class="lfoot">${ring(p)}<div class="t">${r.done?`<b class="num">${r.done}/${r.n}</b> câu đã đạt`:'Chưa bắt đầu'}</div><span style="color:rgb(var(--color-text-faint))">${icon('chev-r')}</span></div></div></a>`}
+function render(){
+ const f=rows.filter(r=>(st.t==='Tất cả'||r.topic===st.t)&&(st.d==='all'||r.lv==+st.d)&&(!st.q||(r.title+r.topic).toLowerCase().includes(st.q)));
+ $l.innerHTML=f.length?f.map(card).join(''):`<div class="empty"><b style="font-size:18px;color:rgb(var(--color-text-primary))">Chưa có bài phù hợp</b><p style="margin-top:6px">Thử bỏ bớt bộ lọc hoặc đổi từ khóa tìm kiếm.</p></div>`;
+ document.getElementById('count-s').textContent=f.length+' bài';
+ document.getElementById('count-h').textContent=st.t==='Tất cả'?'Tất cả bài học':st.t;
+ document.querySelectorAll('.rg .f').forEach(e=>{const t=e.getAttribute('stroke-dashoffset');e.style.strokeDashoffset=e.getAttribute('stroke-dasharray');requestAnimationFrame(()=>requestAnimationFrame(()=>e.style.strokeDashoffset=t))});
+}
+const $l=document.getElementById('lessons');
+document.getElementById('topics').innerHTML=TOPICS.map(t=>`<button class="chip" data-t="${t}" aria-pressed="${t===st.t}">${t}</button>`).join('');
+document.getElementById('cont').innerHTML=rows.filter(r=>r.done&&r.done<r.n).slice(0,2).map((r,i)=>{const p=Math.round(r.done/r.n*100);return `<a class="card ccard" href="lesson-shadowing.html"><div class="th">${thumb(r.c,i)}</div><div class="info"><div class="eyebrow">Câu ${r.done+1}/${r.n} · ${r.dur}</div><h3 style="margin-top:4px">${r.title}</h3><p>${r.topic} · ${['Dễ','Vừa','Khó'][r.lv-1]}</p><div class="bar"><i style="width:${p}%"></i></div></div><span class="go">${icon('play')}</span></a>`}).join('');
+document.addEventListener('click',e=>{let b;
+ if(b=e.target.closest('[data-t]')){st.t=b.dataset.t;document.querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-pressed',x===b));render()}
+ if(b=e.target.closest('[data-d]')){st.d=b.dataset.d;document.querySelectorAll('[data-d]').forEach(x=>x.setAttribute('aria-pressed',x===b));segAll();render()}});
+document.getElementById('q').addEventListener('input',e=>{st.q=e.target.value.trim().toLowerCase();render()});
+initTheme();render();segAll();
+</script></body></html>

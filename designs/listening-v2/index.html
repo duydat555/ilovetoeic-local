@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nghe &amp; Shadowing v2</title><link rel="stylesheet" href="shared.css">
+<style>
+main{max-width:1000px;margin:0 auto;padding:56px 24px 80px}
+h1{font-size:40px;letter-spacing:-.03em;line-height:1.1;font-weight:800}
+.lede{margin-top:12px;color:rgb(var(--color-text-secondary));font-size:17px;max-width:640px;text-wrap:pretty}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:36px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-top:36px}
+a.c{display:flex;flex-direction:column;gap:6px;padding:22px;border-radius:22px;text-decoration:none;color:inherit;background:rgb(var(--color-bg-surface));border:1px solid rgb(var(--color-border-subtle));transition:transform .3s var(--ease-out),box-shadow .3s,border-color .2s}
+a.c:hover{transform:translateY(-3px);box-shadow:var(--shadow-pop);border-color:rgb(var(--color-text-faint)/.4)}
+a.c .n{width:36px;height:36px;border-radius:11px;background:rgb(var(--color-brand-primary)/.2);color:rgb(var(--color-brand-strong));display:grid;place-items:center;margin-bottom:8px}
+a.c b{font-size:17px;letter-spacing:-.01em}a.c p{color:rgb(var(--color-text-secondary));font-size:14px}a.c code{font-size:12px;color:rgb(var(--color-text-faint))}
+.hint{margin-top:32px;color:rgb(var(--color-text-faint));font-size:13px;line-height:1.9}
+@media(max-width:700px){.grid{grid-template-columns:1fr}h1{font-size:30px}}
+</style></head><body><main>
+<div class="top"><span class="eyebrow">Thiết kế lại /listening · tương tác được</span><button class="icon-btn" data-theme-toggle></button></div>
+<h1>Nghe &amp; Shadowing, bản làm lại</h1>
+<p class="lede">Một thư viện chọn theo kỹ năng, một bài học thống nhất chứa cả 8 chế độ, và hướng dẫn lần đầu nhẹ nhàng. Dữ liệu là giả lập. Sáng/tối bằng nút ở góc, hoặc thêm <code>?theme=dark</code>.</p>
+<div class="grid">
+<a class="c" href="library.html"><span class="n" data-ic="grid"></span><b>Thư viện</b><p>Thẻ tiếp tục, mục tiêu ngày, chọn theo 5 kỹ năng, các dải Ôn lại / Video &amp; podcast / ETS theo Part, bộ lọc, 3 kiểu xem.</p><code>library.html</code></a>
+<a class="c" href="lesson-unified.html#mode=shadow"><span class="n" data-ic="mic"></span><b>Bài học thống nhất</b><p>3 chế độ chính cùng menu Luyện thêm. Mở thẳng từng chế độ bằng #mode=…</p><code>lesson-unified.html</code></a>
+<a class="c" href="onboarding.html"><span class="n" data-ic="help"></span><b>Hướng dẫn lần đầu</b><p>Spotlight 3 bước, trạng thái người mới, gợi ý nhỏ trong bài.</p><code>onboarding.html</code></a>
+<a class="c" href="library.html?state=loading"><span class="n" data-ic="clock"></span><b>Trạng thái: đang tải / trống</b><p>Skeleton nhấp nháy dịu. Thêm <code>?state=empty</code> cho thư viện trống, <code>?new=1</code> cho người mới.</p><code>library.html?state=loading</code></a>
+</div>
+<p class="hint">Các chế độ của bài học: <code>#mode=shadow</code> · <code>dict</code> · <code>watch</code> · <code>choose-meaning</code> · <code>choose-word</code> · <code>check</code> · <code>copy</code> · <code>full</code><br>Mẹo thư viện: <code>?mode=sh</code>, <code>?view=level</code>, <code>?src=ets&amp;part=2</code>, <code>?notes=1</code>, <code>?filters=1</code>, <code>?tour=1</code></p>
+</main><script src="shared.js"></script><script>document.querySelectorAll('[data-ic]').forEach(e=>e.innerHTML=icon(e.dataset.ic));initTheme()</script></body></html>

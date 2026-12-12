@@ -74,6 +74,7 @@ services:
       - "127.0.0.1:5173:5173"
     volumes:
       - ./client:/app
+      - ./packages:/packages:ro
       - client-node-modules:/app/node_modules
 
 volumes:

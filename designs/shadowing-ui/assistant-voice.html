@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Trợ lý · Giọng nói</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+html,body{height:100%;overflow:hidden}
+.shell{display:grid;grid-template-columns:276px minmax(0,1fr);height:100vh;height:100dvh}
+/* sidebar */
+.side{display:flex;flex-direction:column;background:rgb(var(--color-bg-surface));border-right:1px solid rgb(var(--color-border-subtle));padding:16px 12px;min-height:0}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.02em;font-size:16px;padding:4px 8px 16px;text-decoration:none;color:inherit}
+.logo i{width:30px;height:30px;border-radius:9px;background:rgb(var(--color-brand-primary));color:rgb(var(--color-brand-ink));display:grid;place-items:center;font-style:normal}
+.newchat{width:100%;justify-content:flex-start;gap:10px;margin-bottom:18px}
+.hist{flex:1;overflow:auto;margin:0 -4px;padding:0 4px}
+.hist h4{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:rgb(var(--color-text-faint));padding:14px 10px 6px;font-weight:700}
+.hi{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 10px;border-radius:10px;font-size:13.5px;color:rgb(var(--color-text-secondary));transition:background .15s,color .15s}
+.hi span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hi:hover{background:rgb(var(--color-bg-elevated));color:rgb(var(--color-text-primary))}
+.hi.on{background:rgb(var(--color-bg-elevated));color:rgb(var(--color-text-primary));font-weight:600}
+.hi .ico{color:rgb(var(--color-brand-strong))}
+.me{display:flex;align-items:center;gap:10px;padding:12px 8px 0;border-top:1px solid rgb(var(--color-border-subtle));margin-top:8px}
+.av{width:34px;height:34px;border-radius:50%;background:rgb(var(--color-brand-ink));color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+:root[data-theme=dark] .av{background:rgb(var(--color-bg-hover))}
+.me b{display:block;font-size:13.5px;line-height:1.2}.me small{color:rgb(var(--color-text-faint));font-size:12px}
+/* main */
+.main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+.hdr{display:flex;align-items:center;gap:10px;height:60px;padding:0 20px;flex:none}
+.hdr h1{font-size:15px;font-weight:700;letter-spacing:-.01em}
+.hdr .model{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:999px;background:rgb(var(--color-bg-elevated));color:rgb(var(--color-text-secondary));font-weight:600;font-size:12.5px}
+.hdr .model i{width:7px;height:7px;border-radius:50%;background:rgb(var(--color-accent-green))}
+.sp{flex:1}
+.menu-btn{display:none}
+.scroll{flex:1;overflow:auto;scroll-behavior:smooth}
+.thread{max-width:760px;margin:0 auto;padding:12px 24px 36px;display:flex;flex-direction:column;gap:28px}
+.m{display:flex;gap:14px;animation:rise .45s var(--ease-out) both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.m.user{justify-content:flex-end}
+.bub{max-width:80%;padding:12px 18px;border-radius:22px 22px 6px 22px;background:rgb(var(--color-bg-elevated));font-size:15px;line-height:1.6;text-wrap:pretty}
+.m.ai .ava{width:32px;height:32px;border-radius:10px;background:rgb(var(--color-brand-primary));color:rgb(var(--color-brand-ink));display:grid;place-items:center;flex:none;margin-top:2px}
+.ai-body{min-width:0;flex:1;font-size:15px;line-height:1.7}
+.ai-body p+p,.ai-body p+ul,.ai-body ul+p,.ai-body p+.tbl,.ai-body .tbl+p{margin-top:12px}
+.ai-body ul{padding-left:20px}.ai-body li+li{margin-top:4px}
+.ai-body b{font-weight:700}
+.ai-body mark{background:rgb(var(--color-brand-primary)/.35);color:inherit;padding:0 3px;border-radius:4px}
+.tbl{border:1px solid rgb(var(--color-border-subtle));border-radius:14px;overflow:hidden;font-size:14px}
+.tbl div{display:grid;grid-template-columns:96px 1fr 1fr}
+.tbl div+div{border-top:1px solid rgb(var(--color-border-subtle))}
+.tbl span{padding:10px 14px}.tbl .h span{background:rgb(var(--color-bg-elevated));font-weight:700;font-size:12.5px;color:rgb(var(--color-text-secondary))}
+.tbl span:first-child{font-weight:700;color:rgb(var(--color-text-secondary))}
+.acts{display:flex;gap:2px;margin-top:10px;margin-left:-8px}
+.acts .icon-btn{width:34px;height:34px;border-radius:10px}
+.stream::after{content:"";display:inline-block;width:8px;height:1.05em;margin-left:3px;vertical-align:-.15em;border-radius:2px;background:currentColor;opacity:.7;animation:blink 1s steps(2,start) infinite}
+@keyframes blink{to{visibility:hidden}}
+.dots{display:inline-flex;gap:4px;padding:8px 0}.dots i{width:7px;height:7px;border-radius:50%;background:rgb(var(--color-text-faint));animation:dot 1.2s ease-in-out infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,80%,100%{opacity:.25}40%{opacity:1;transform:translateY(-2px)}}
+/* voice summary card */
+.vsum{border:1px solid rgb(var(--color-border-subtle));border-radius:20px;background:rgb(var(--color-bg-surface));overflow:hidden;margin-top:2px}
+.vsum-h{display:flex;align-items:center;gap:12px;padding:14px 16px}
+.vsum-h .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:rgb(var(--color-brand-primary)/.2);color:rgb(var(--color-brand-strong))}
+.vsum-h b{display:block;font-size:14.5px;line-height:1.25}.vsum-h small{color:rgb(var(--color-text-faint));font-size:12.5px;font-weight:500}
+.vsum-b{padding:2px 16px 14px;font-size:14px}
+.vsum-b ul{padding-left:18px;color:rgb(var(--color-text-primary))}.vsum-b li+li{margin-top:4px}
+.vsum-b .lbl{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:rgb(var(--color-text-faint));margin:12px 0 6px}
+.vsum-b .lbl:first-child{margin-top:0}
+.words{display:flex;gap:6px;flex-wrap:wrap}.words .tag{height:26px;font-size:12.5px}
+.vsum-f{display:flex;gap:8px;padding:12px 16px;border-top:1px solid rgb(var(--color-border-subtle));flex-wrap:wrap}
+.tr{display:grid;grid-template-rows:0fr;transition:grid-template-rows .35s var(--ease-out)}.tr.open{grid-template-rows:1fr}.tr>div{overflow:hidden;min-height:0}
+.tr p{padding:10px 16px;font-size:13.5px;color:rgb(var(--color-text-secondary));border-top:1px solid rgb(var(--color-border-subtle))}.tr p b{color:rgb(var(--color-text-primary))}
+/* composer */
+.dock{flex:none;padding:8px 24px calc(18px + env(safe-area-inset-bottom));background:rgb(var(--color-bg-canvas))}
+.comp{max-width:760px;margin:0 auto;background:rgb(var(--color-bg-surface));border:1px solid rgb(var(--color-border-subtle));border-radius:28px;padding:10px 10px 10px 14px;display:flex;flex-direction:column;gap:6px;box-shadow:0 8px 30px -18px rgb(15 23 42/.25);transition:border-color .2s,box-shadow .2s}
+.comp:focus-within{border-color:rgb(var(--color-text-faint)/.55)}
+.field{position:relative;min-height:28px;padding:6px 4px 0}
+.field textarea{width:100%;border:0;outline:0;resize:none;background:transparent;font-size:16px;line-height:1.5;max-height:140px;display:block;overflow:auto;padding:0}
+.field textarea::placeholder{color:rgb(var(--color-text-faint))}
+.live{font-size:16px;line-height:1.5;min-height:24px;display:none}
+.live .interim{color:rgb(var(--color-text-faint))}
+.live::after{content:"";display:inline-block;width:2px;height:1.1em;margin-left:2px;vertical-align:-.2em;background:rgb(var(--color-brand-primary));animation:blink 1s steps(2,start) infinite}
+.row{display:flex;align-items:center;gap:6px}
+.row .icon-btn{width:40px;height:40px;border-radius:50%}
+.vbtn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px 0 12px;border-radius:999px;background:rgb(var(--color-brand-ink));color:#fff;font-weight:700;font-size:13.5px;transition:transform .2s var(--ease-spring),background .2s}
+:root[data-theme=dark] .vbtn{background:rgb(var(--color-brand-primary));color:rgb(var(--color-brand-ink))}
+.vbtn:hover{transform:scale(1.04)}.vbtn:active{transform:scale(.96)}
+.vbtn .ico{width:18px;height:18px}
+.send{width:40px;height:40px;border-radius:50%;background:rgb(var(--color-brand-primary));color:rgb(var(--color-brand-ink));display:none;place-items:center;transition:transform .2s var(--ease-spring)}.send:hover{transform:scale(1.08)}
+.comp.has .send{display:grid}.comp.has .vbtn{display:none}
+.dbar{display:none;align-items:center;gap:10px}
+.comp.dict .dbar{display:flex}.comp.dict .row{display:none}.comp.dict textarea{display:none}.comp.dict .live{display:block}
+.wv{flex:1;display:flex;align-items:center;gap:3px;height:40px;overflow:hidden;justify-content:flex-end}
+.wv i{flex:none;width:3px;border-radius:2px;background:rgb(var(--color-text-secondary));min-height:4px}
+.timer{font-variant-numeric:tabular-nums;font-weight:600;color:rgb(var(--color-text-secondary));font-size:13px;min-width:34px;text-align:right}
+.rec-dot{width:8px;height:8px;border-radius:50%;background:rgb(var(--color-accent-red));animation:blink 1.2s ease-in-out infinite alternate}
+.dbar .icon-btn.ok{background:rgb(var(--color-brand-primary));color:rgb(var(--color-brand-ink))}
+.dbar .icon-btn{width:40px;height:40px;border-radius:50%;background:rgb(var(--color-bg-elevated))}
+.hintline{max-width:760px;margin:8px auto 0;text-align:center;font-size:12px;color:rgb(var(--color-text-faint))}
+/* voice overlay */
+.vo{position:fixed;inset:0;z-index:80;background:rgb(var(--color-bg-canvas));display:flex;flex-direction:column;align-items:center;opacity:0;visibility:hidden;transform:scale(1.03);transition:opacity .35s var(--ease-out),transform .45s var(--ease-out),visibility 0s .45s}
+.vo.open{opacity:1;visibility:visible;transform:none;transition:opacity .35s var(--ease-out),transform .45s var(--ease-out)}
+:root[data-theme=dark] .vo{background:rgb(11 15 23)}
+.vo-top{width:100%;display:flex;align-items:center;justify-content:space-between;padding:18px 22px;color:rgb(var(--color-text-secondary));font-weight:600;font-size:13.5px}
+.vo-top .ttl{display:flex;align-items:center;gap:8px}
+.live-dot{width:8px;height:8px;border-radius:50%;background:rgb(var(--color-accent-green))}
+.stage{flex:1;display:flex;align-items:center;justify-content:center;width:100%;min-height:0;position:relative}
+.orb{--amp:0;position:relative;width:clamp(150px,min(24vh,46vw),240px);aspect-ratio:1;display:grid;place-items:center}
+.orb i{position:absolute;inset:0;border-radius:50%;background:rgb(var(--color-brand-primary));transition:background .4s,opacity .4s}
+.orb .h2{opacity:.1;transform:scale(calc(1.25 + var(--amp)*.5))}
+.orb .h1{opacity:.2;transform:scale(calc(1.08 + var(--amp)*.3))}
+.orb .core{opacity:1;transform:scale(calc(.8 + var(--amp)*.14));box-shadow:0 20px 60px -20px rgb(var(--color-brand-primary)/.7)}
+.orb .glyph{position:relative;z-index:2;color:rgb(var(--color-brand-ink));display:flex;gap:6px;align-items:center;height:60px;transition:opacity .3s}
+.glyph b{display:block;width:9px;border-radius:5px;background:rgb(var(--color-brand-ink));height:14px;transition:height .1s linear}
+.vo[data-s=thinking] .orb .core{animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(.72)}}
+.vo[data-s=muted] .orb i{background:rgb(var(--color-text-faint))}.vo[data-s=muted] .orb .core{box-shadow:none}
+.vo[data-s=connecting] .orb .core{opacity:.5}
+.caps{width:min(720px,100% - 48px);min-height:150px;text-align:center;padding-bottom:14px}
+.cap-lbl{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 12px;border-radius:999px;background:rgb(var(--color-bg-elevated));font-size:12.5px;font-weight:700;color:rgb(var(--color-text-secondary));margin-bottom:14px;transition:background .3s}
+.cap-lbl i{width:8px;height:8px;border-radius:50%;background:rgb(var(--color-brand-primary))}
+.vo[data-s=listening] .cap-lbl i{background:rgb(var(--color-accent-green))}.vo[data-s=muted] .cap-lbl i{background:rgb(var(--color-accent-red))}
+.cap{font-size:clamp(20px,3.2vw,28px);line-height:1.45;font-weight:600;letter-spacing:-.015em;text-wrap:balance;min-height:2.9em}
+.cap .w{color:rgb(var(--color-text-faint));transition:color .15s}.cap .w.on{color:rgb(var(--color-text-primary))}
+.cap.user .w{color:rgb(var(--color-text-secondary))}.cap.user .w.on{color:rgb(var(--color-text-secondary))}
+.cap .w.cur{color:rgb(var(--color-brand-strong))}
+.vo-ctl{display:flex;align-items:center;gap:22px;padding:8px 0 calc(34px + env(safe-area-inset-bottom))}
+.cbtn{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:rgb(var(--color-bg-elevated));color:rgb(var(--color-text-primary));transition:transform .2s var(--ease-spring),background .2s}
+.cbtn:hover{transform:scale(1.07)}.cbtn:active{transform:scale(.93)}
+.cbtn .ico{width:26px;height:26px}
+.cbtn.off{background:rgb(var(--color-accent-red)/.15);color:rgb(var(--color-accent-red))}
+.cbtn.end{width:72px;height:72px;background:rgb(var(--color-accent-red));color:#fff}
+.clbl{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;font-weight:600;color:rgb(var(--color-text-faint))}
+/* drawer (mobile) */
+.scrim{position:fixed;inset:0;background:rgb(15 23 42/.5);z-index:50;opacity:0;pointer-events:none;transition:opacity .25s}.scrim.open{opacity:1;pointer-events:auto}
+@media (max-width:860px){
+ .shell{grid-template-columns:1fr}
+ .side{position:fixed;left:0;top:0;bottom:0;width:284px;z-index:60;transform:translateX(-102%);transition:transform .35s var(--ease-out);box-shadow:var(--shadow-pop)}
+ .side.open{transform:none}
+ .menu-btn{display:inline-grid}
+ .hdr{padding:0 8px 0 8px}
+ .thread{padding:8px 16px 28px;gap:24px}
+ .bub{max-width:88%}.ai-body{font-size:15px}
+ .dock{padding:6px 12px calc(12px + env(safe-area-inset-bottom))}
+ .vbtn span{display:none}.vbtn{padding:0;width:40px;justify-content:center}
+ .hintline{display:none}.tbl div{grid-template-columns:70px 1fr 1fr}.tbl span{padding:9px 10px;font-size:13px}
+ .m.ai .ava{width:28px;height:28px;border-radius:9px}.m{gap:10px}
+}
+</style></head>
+<body>
+<div class="shell">
+ <aside class="side" id="side" aria-label="Lịch sử trò chuyện">
+  <a class="logo" href="index.html"><i>T</i>TOEICMaster</a>
+  <button class="btn newchat" id="newchat"></button>
+  <div class="hist">
+   <h4>Hôm nay</h4><button class="hi on"><span>Phân biệt affect và effect</span></button><button class="hi"><span>Lịch ôn Part 5 tuần này</span></button>
+   <h4>Hôm qua</h4><button class="hi"><span>Chữa bài viết email xin nghỉ</span></button><button class="hi"><span>Cuộc gọi giọng nói · since / for</span></button><button class="hi"><span>Từ vựng chủ đề hợp đồng</span></button>
+   <h4>7 ngày trước</h4><button class="hi"><span>Mẹo làm Part 7 đọc nhanh</span></button><button class="hi"><span>Nghe Part 3 hay nhầm số</span></button>
+  </div>
+  <div class="me"><span class="av">LN</span><div><b>Lan Nguyễn</b><small>Mục tiêu 750 điểm</small></div></div>
+ </aside>
+ <section class="main">
+  <header class="hdr">
+   <button class="icon-btn menu-btn" id="menu" aria-label="Mở danh sách trò chuyện"></button>
+   <h1>Trợ lý TOEIC</h1><span class="model"><i></i>Sẵn sàng</span><span class="sp"></span>
+   <button class="icon-btn" data-theme-toggle></button>
+  </header>
+  <div class="scroll" id="scroll"><div class="thread" id="thread"></div></div>
+  <div class="dock">
+   <form class="comp" id="comp" autocomplete="off">
+    <div class="field"><textarea id="ta" rows="1" placeholder="Hỏi trợ lý bất cứ điều gì về TOEIC…" aria-label="Tin nhắn"></textarea><div class="live" id="live" aria-live="polite"></div></div>
+    <div class="row" id="row"><button type="button" class="icon-btn" id="plus" aria-label="Đính kèm"></button><span class="sp"></span>
+     <button type="button" class="icon-btn" id="mic" aria-label="Nói để nhập văn bản"></button>
+     <button type="button" class="vbtn" id="vbtn" aria-label="Chế độ giọng nói"></button>
+     <button type="submit" class="send" id="send" aria-label="Gửi"></button></div>
+    <div class="dbar" id="dbar"><button type="button" class="icon-btn" id="dcancel" aria-label="Hủy"></button><span class="rec-dot"></span><div class="wv" id="wv" aria-hidden="true"></div><span class="timer" id="timer">0:00</span><button type="button" class="icon-btn ok" id="dok" aria-label="Dùng văn bản này"></button></div>
+   </form>
+   <p class="hintline">Trợ lý có thể nhầm lẫn. Hãy kiểm tra lại các thông tin quan trọng.</p>
+  </div>
+ </section>
+</div>
+<div class="scrim" id="scrim"></div>
+
+<div class="vo" id="vo" role="dialog" aria-modal="true" aria-label="Chế độ giọng nói" data-s="connecting">
+ <div class="vo-top"><span class="ttl"><i class="live-dot"></i>Chế độ giọng nói</span><span class="num" id="vtimer">0:00</span></div>
+ <div class="stage"><div class="orb" id="orb"><i class="h2"></i><i class="h1"></i><i class="core"></i><div class="glyph" id="glyph"></div></div></div>
+ <div class="caps" aria-live="polite"><span class="cap-lbl" id="caplbl"><i></i><span>Đang kết nối…</span></span><div class="cap" id="cap"></div></div>
+ <div class="vo-ctl">
+  <div class="clbl"><button class="cbtn" id="vmute" aria-pressed="false" aria-label="Tắt micro"></button><span id="vmute-l">Tắt micro</span></div>
+  <div class="clbl"><button class="cbtn end" id="vend" aria-label="Kết thúc"></button><span>Kết thúc</span></div>
+</div></div>
+<script src="shared.js"></script>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const el=(id)=>document.getElementById(id);
+el('newchat').innerHTML=icon('plus')+'Cuộc trò chuyện mới';el('menu').innerHTML=icon('menu');el('plus').innerHTML=icon('plus');
+el('mic').innerHTML=icon('mic');el('vbtn').innerHTML=icon('wave')+'<span>Chế độ giọng nói</span>';el('send').innerHTML=icon('arrow-up');
+el('dcancel').innerHTML=icon('x');el('dok').innerHTML=icon('check');
+el('vmute').innerHTML=icon('mic');el('vend').innerHTML=icon('x');
+const reduce=reduceMotion();
+const AVA=`<div class="ava">${icon('wave','sm')}</div>`;
+const ACTS=`<div class="acts"><button class="icon-btn" aria-label="Sao chép">${icon('copy','sm')}</button><button class="icon-btn" aria-label="Hữu ích">${icon('thumb','sm')}</button><button class="icon-btn" aria-label="Nghe đọc">${icon('volume','sm')}</button></div>`;
+const th=el('thread');
+th.innerHTML=`<div class="m user"><div class="bub">Giải thích giúp mình cách phân biệt <b>affect</b> và <b>effect</b> trong Part 5 nhé.</div></div>
+<div class="m ai">${AVA}<div class="ai-body"><p>Cách nhớ nhanh nhất: <b>affect</b> thường là <mark>động từ</mark> (tác động đến), còn <b>effect</b> thường là <mark>danh từ</mark> (kết quả, ảnh hưởng).</p>
+<div class="tbl"><div class="h"><span></span><span>affect</span><span>effect</span></div><div><span>Từ loại</span><span>động từ</span><span>danh từ</span></div><div><span>Nghĩa</span><span>tác động đến</span><span>kết quả, hiệu ứng</span></div><div><span>Ví dụ</span><span>The delay will <b>affect</b> sales.</span><span>The delay had a big <b>effect</b> on sales.</span></div></div>
+<p>Mẹo làm bài: nhìn vào chỗ trống. Nếu phía trước là <b>a / an / the / big / positive</b>, hãy chọn <b>effect</b>. Nếu phía sau là tân ngữ, chọn <b>affect</b>.</p>${ACTS}</div></div>`;
+/* sidebar drawer */
+const side=el('side'),scrim=el('scrim');
+el('menu').onclick=()=>{side.classList.add('open');scrim.classList.add('open')};
+scrim.onclick=()=>{side.classList.remove('open');scrim.classList.remove('open')};
+/* composer */
+const ta=el('ta'),comp=el('comp'),live=el('live');
+function fit(){ta.style.height='auto';ta.style.height=Math.min(140,ta.scrollHeight)+'px';comp.classList.toggle('has',ta.value.trim().length>0)}
+ta.addEventListener('input',fit);
+ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();comp.requestSubmit()}});
+const scroller=el('scroll');const bottom=()=>scroller.scrollTo({top:scroller.scrollHeight,behavior:reduce?'auto':'smooth'});
+comp.addEventListener('submit',e=>{e.preventDefault();const t=ta.value.trim();if(!t)return;ta.value='';fit();
+  th.insertAdjacentHTML('beforeend',`<div class="m user"><div class="bub">${t.replace(/</g,'&lt;')}</div></div>`);
+  th.insertAdjacentHTML('beforeend',`<div class="m ai" id="pending">${AVA}<div class="ai-body"><span class="dots"><i></i><i></i><i></i></span></div></div>`);bottom();
+  setTimeout(()=>{const body=$('#pending .ai-body');const txt='Đây là phản hồi mô phỏng để bạn thấy cách câu trả lời được hiển thị từng chữ. Trong sản phẩm thật, nội dung sẽ do trợ lý tạo ra.'.split(' ');let i=0;body.innerHTML='<p class="stream"></p>';const p=body.firstChild;
+    const iv=setInterval(()=>{p.textContent+=(i?' ':'')+txt[i++];bottom();if(i>=txt.length){clearInterval(iv);p.classList.remove('stream');body.insertAdjacentHTML('beforeend',ACTS);$('#pending').removeAttribute('id')}},reduce?5:60)},900)});
+/* dictation */
+let dTimer,dT0,dIv,wvIv,dWords=[],dPos=0,dActive=false;
+const SCRIPT='Giải thích giúp mình cách dùng despite và although trong Part 6 nhé'.split(' ');
+const wv=el('wv');
+function startDict(){if(dActive)return;dActive=true;comp.classList.add('dict');dPos=0;dWords=[];wv.innerHTML='';
+  const bars=[];dT0=Date.now();
+  const base=ta.value.trim();
+  const draw=()=>{live.innerHTML=(base?base+' ':'')+dWords.join(' ')+(dPos<SCRIPT.length?` <span class="interim">${SCRIPT[dPos]||''}</span>`:'')};draw();
+  wvIv=setInterval(()=>{const i=document.createElement('i');const a=dPos<SCRIPT.length?(.2+Math.random()*.8):.12;i.style.height=(4+a*30)+'px';wv.appendChild(i);if(wv.children.length>90)wv.firstChild.remove()},reduce?400:70);
+  dIv=setInterval(()=>{if(dPos<SCRIPT.length){dWords.push(SCRIPT[dPos++]);draw()}},reduce?120:330);
+  dTimer=setInterval(()=>{const s=Math.floor((Date.now()-dT0)/1000);el('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},250);
+  el('dok').focus()}
+function stopDict(keep){clearInterval(dIv);clearInterval(wvIv);clearInterval(dTimer);dActive=false;comp.classList.remove('dict');
+  if(keep){const base=ta.value.trim();ta.value=(base?base+' ':'')+SCRIPT.slice(0,Math.max(dPos,1)).join(' ');fit()}
+  ta.focus();el('timer').textContent='0:00'}
+el('mic').onclick=startDict;el('dcancel').onclick=()=>stopDict(false);el('dok').onclick=()=>stopDict(true);
+/* voice mode */
+const vo=el('vo'),orb=el('orb'),cap=el('cap'),caplbl=el('caplbl'),glyph=el('glyph');
+glyph.innerHTML=[0,1,2,3,4].map(()=>'<b></b>').join('');
+const TURNS=[
+ {user:'Mình hay nhầm giữa since và for, bạn giúp mình nhé?',ai:'Tất nhiên rồi. Dùng since với một mốc thời gian, ví dụ since 2020. Dùng for với một khoảng thời gian, ví dụ for three years.'},
+ {user:'Cho mình một câu ví dụ giống đề Part 5 được không?',ai:'Được nhé. The manager has worked here since March. Hãy thử tự điền: She has lived in Hanoi for blank five years.'}];
+let vs={state:'connecting',muted:false,t0:0,timers:[],raf:0,turn:0,words:[],amp:0,target:0,open:false};
+const lab={connecting:'Đang kết nối…',listening:'Đang nghe bạn nói',thinking:'Đang suy nghĩ…',speaking:'Trợ lý đang nói',muted:'Micro đã tắt'};
+function vset(s){vs.state=s;vo.dataset.s=s;caplbl.lastElementChild.textContent=lab[s];
+  const g=glyph;g.innerHTML=s==='thinking'?'<span class="dots" style="padding:0"><i style="background:rgb(var(--color-brand-ink))"></i><i style="background:rgb(var(--color-brand-ink))"></i><i style="background:rgb(var(--color-brand-ink))"></i></span>':s==='speaking'||s==='listening'?[0,1,2,3,4].map(()=>'<b></b>').join(''):icon('mic-off','lg');}
+const vlater=(fn,ms)=>{const t=setTimeout(fn,ms);vs.timers.push(t)};
+function capWords(text,cls){cap.className='cap '+cls;cap.innerHTML=text.split(' ').map(w=>`<span class="w">${w}</span>`).join(' ');return [...cap.children]}
+function runTurn(n){
+  if(!vs.open)return;const T=TURNS[n%TURNS.length];
+  vset(vs.muted?'muted':'listening');
+  if(vs.muted){vlater(()=>runTurn(n),400);return}
+  cap.className='cap';cap.innerHTML='';
+  vlater(()=>{ if(!vs.open||vs.muted)return;const ws=capWords(T.user,'user');let i=0;
+    const iv=setInterval(()=>{if(!vs.open||vs.muted){clearInterval(iv);return}if(i<ws.length){ws[i++].classList.add('on')}else{clearInterval(iv);
+        vlater(()=>{vset('thinking');vlater(()=>speak(n,T),1300)},500)}},reduce?60:260);
+    vs.timers.push(iv)},900)}
+function speak(n,T){
+  if(!vs.open)return;vset('speaking');const ws=capWords(T.ai,'ai');let i=0;
+  vs.said=(vs.said||[]);
+  const iv=setInterval(()=>{if(!vs.open){clearInterval(iv);return}ws.forEach((w,k)=>{w.classList.toggle('cur',k===i);w.classList.toggle('on',k<i)});
+    if(i>=ws.length){clearInterval(iv);ws.forEach(w=>{w.classList.remove('cur');w.classList.add('on')});vs.turn=n+1;vlater(()=>runTurn(n+1),1800)}i++},reduce?60:230);vs.timers.push(iv)}
+function frame(now){
+  if(!vs.open)return;
+  const s=vs.state;let tgt=0;
+  if(s==='listening')tgt=cap.classList.contains('user')&&cap.querySelector('.w.on')?(.25+Math.abs(Math.sin(now/110))*.5+Math.random()*.25):.08+Math.abs(Math.sin(now/700))*.08;
+  else if(s==='speaking')tgt=.2+Math.abs(Math.sin(now/130))*.45+Math.abs(Math.sin(now/310))*.3;
+  else if(s==='thinking')tgt=0;else tgt=0;
+  if(reduce)tgt=s==='speaking'||s==='listening'?.3:0;
+  vs.amp+=(tgt-vs.amp)*.22;orb.style.setProperty('--amp',vs.amp.toFixed(3));
+  const bars=glyph.querySelectorAll('b');bars.forEach((b,k)=>{const base=s==='speaking'?1:s==='listening'?.6:.2;b.style.height=(12+Math.abs(Math.sin(now/120+k*1.3))*44*vs.amp*base*1.6+(s==='muted'?0:0))+'px'});
+  const sec=Math.floor((Date.now()-vs.t0)/1000);el('vtimer').textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+  vs.raf=requestAnimationFrame(frame)}
+let vfocus;
+function openVoice(){vfocus=document.activeElement;vs.open=true;vs.muted=false;vs.turn=0;vs.t0=Date.now();vs.timers.forEach(clearTimeout);vs.timers=[];
+  vo.classList.add('open');vset('connecting');cap.className='cap';cap.innerHTML='';el('vmute').classList.remove('off');el('vmute').innerHTML=icon('mic');el('vmute-l').textContent='Tắt micro';el('vmute').setAttribute('aria-pressed','false');
+  glyph.innerHTML='';vs.raf=requestAnimationFrame(frame);vlater(()=>runTurn(0),900);setTimeout(()=>el('vend').focus(),80)}
+function closeVoice(){if(!vs.open)return;const dur=Math.floor((Date.now()-vs.t0)/1000);vs.open=false;vs.timers.forEach(c=>{clearTimeout(c);clearInterval(c)});cancelAnimationFrame(vs.raf);vo.classList.remove('open');
+  vfocus&&vfocus.focus();postSummary(dur)}
+el('vbtn').onclick=openVoice;el('vend').onclick=closeVoice;
+el('vmute').onclick=()=>{vs.muted=!vs.muted;const b=el('vmute');b.classList.toggle('off',vs.muted);b.setAttribute('aria-pressed',vs.muted);b.innerHTML=icon(vs.muted?'mic-off':'mic');el('vmute-l').textContent=vs.muted?'Bật micro':'Tắt micro';
+  if(vs.muted){vset('muted')}else{vs.timers.forEach(c=>{clearTimeout(c);clearInterval(c)});vs.timers=[];runTurn(vs.turn)}};
+function postSummary(sec){
+  const d=sec<60?sec+' giây':Math.floor(sec/60)+' phút '+(sec%60)+' giây';
+  setTimeout(()=>{th.insertAdjacentHTML('beforeend',`<div class="m ai">${AVA}<div class="ai-body"><div class="vsum" id="vsum${Date.now()}"><div class="vsum-h"><span class="ic">${icon('wave')}</span><div><b>Cuộc trò chuyện bằng giọng nói</b><small class="num">${d} · 2 lượt hỏi đáp</small></div></div>
+   <div class="vsum-b"><div class="lbl">Điểm chính</div><ul><li><b>since</b> đi với mốc thời gian, <b>for</b> đi với khoảng thời gian.</li><li>Dùng với thì hiện tại hoàn thành: <i>has worked here since March</i>.</li><li>Bài tập: điền <b>for / since</b> vào câu về Hanoi.</li></ul><div class="lbl">Từ cần nhớ</div><div class="words"><span class="tag warn">since</span><span class="tag warn">for</span><span class="tag warn">duration</span></div></div>
+   <div class="tr" data-tr><div><p><b>Bạn:</b> Mình hay nhầm giữa since và for, bạn giúp mình nhé?<br><b>Trợ lý:</b> Tất nhiên rồi. Dùng since với một mốc thời gian…</p></div></div>
+   <div class="vsum-f"><button class="btn sm" data-toggle-tr>${icon('list','sm')}Xem bản ghi</button><button class="btn sm" data-card>${icon('plus','sm')}Tạo thẻ từ vựng</button><button class="btn sm primary" id="again">${icon('wave','sm')}Nói tiếp</button></div></div></div></div>`);bottom()},reduce?0:300)}
+document.addEventListener('click',e=>{let b;
+ if(b=e.target.closest('[data-toggle-tr]')){const t=b.closest('.vsum').querySelector('[data-tr]');t.classList.toggle('open');b.lastChild.textContent=t.classList.contains('open')?'Ẩn bản ghi':'Xem bản ghi'}
+ if(b=e.target.closest('[data-card]')){b.innerHTML=icon('check','sm')+'Đã thêm 3 thẻ';b.disabled=true;toast('Đã thêm 3 thẻ vào “Từ vựng giao tiếp”')}
+ if(e.target.closest('#again'))openVoice()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(vs.open)closeVoice();else if(dActive)stopDict(false);else{side.classList.remove('open');scrim.classList.remove('open')}}
+ if(vs.open&&e.key==='m'&&!e.ctrlKey){el('vmute').click()}
+ if(vs.open&&e.key==='Tab'){const f=[el('vmute'),el('vend')];const i=f.indexOf(document.activeElement);e.preventDefault();f[(i+(e.shiftKey?-1:1)+2)%2].focus()}});
+initTheme();fit();
+const q=new URLSearchParams(location.search);
+if(q.get('voice'))setTimeout(openVoice,50);
+if(q.get('dict'))setTimeout(startDict,50);
+window.__v={openVoice,closeVoice,startDict,vs};
+</script></body></html>

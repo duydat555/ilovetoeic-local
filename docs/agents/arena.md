@@ -1,5 +1,7 @@
 # Arena: production contract
 
+> **Chỉ để tham khảo.** Tài liệu này mô tả hệ thống production/VPS của dự án gốc. Repo local này không deploy lên VPS và không kết nối DB production; xem `docs/agents/local-docker.md` để chạy local.
+
 - Arena is additive and off by default. Never apply its migration or enable the flag on production without owner review and a verified backup.
 - Keep `ARENA_ENABLED=false`, `ARENA_ROLLOUT_PERCENT=0` and the `arena` feature flag off until review. Percentage rollout uses a stable hash of user ID; admin still needs the server switch and global flag.
 - Production release was authorized by the owner on 2026-10-22 after enabling the admin flag still left Arena hidden. The deploy workflow now backs up, verifies prerequisites and sets server access to true/100%; it preserves the existing admin flag. Defaults in examples and other environments remain closed.

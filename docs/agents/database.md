@@ -1,6 +1,11 @@
 # Database & migration rules
 
-## Backup & safety
+## DB local (repo này)
+- DB chạy trong container `mysql-toeic` (MySQL 8.0, `toeic_db`), nạp từ dump theo `docs/agents/local-docker.md`. Đây là DB phát triển, không phải production.
+- Trước khi drop/import lại hoặc chạy migration phá huỷ, `mysqldump` ra thư mục ngoài repo. Không commit dump (có thể chứa email thật).
+- Migration mới vẫn phải là script trong `server/migrations/` (idempotent, ưu tiên `CREATE TABLE IF NOT EXISTS`), không sửa schema "chui" qua code.
+
+## Tham khảo từ dự án gốc (production VPS, không áp dụng cho repo local)
 - Backup dựa vào `mysqldump` trong `/var/backups/toeic` — trước khi thao tác rủi ro, xác nhận backup gần nhất còn tồn tại.
 - Không chạy migration, seed script, hoặc thao tác ghi trực tiếp lên `toeic.db` / MySQL production mà không có backup trước.
 - Đổi schema/migrate dữ liệu lớn nên test trên bản backup/local trước khi chạy trên production.

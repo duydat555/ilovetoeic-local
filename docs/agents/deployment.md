@@ -7,6 +7,9 @@ The deployment workflow is disabled (deploy.yml.disabled). Push changes only to 
 
 # Deployment workflow
 
+> **Chỉ để tham khảo.** Tài liệu này mô tả hệ thống production/VPS của dự án gốc. Repo local này không deploy lên VPS và không kết nối DB production; xem `docs/agents/local-docker.md` để chạy local.
+
+
 ## Infra
 - VPS: Ubuntu 24.04, đứng sau Nginx, SSL qua Certbot.
 - Backend chạy qua systemd (FastAPI).

@@ -1,5 +1,7 @@
 # Hướng dẫn vận hành TOEIC VPS
 
+> **Chỉ để tham khảo.** Tài liệu này mô tả hệ thống production/VPS của dự án gốc. Repo local này không deploy lên VPS và không kết nối DB production; xem `docs/agents/local-docker.md` để chạy local.
+
 Tài liệu này dành cho VPS production:
 
 - Domain: `https://ilovetoeic.com`

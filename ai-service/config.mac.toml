@@ -7,9 +7,18 @@ port = 8100
 [llm]
 backend = "ollama"
 base_url = "http://127.0.0.1:11434"
-model = "qwen3:14b"
+# Rollback: model = "qwen3:14b" (still installed), then restart the ai-service.
+# The -mlx tag runs on Apple's MLX runner (faster on Apple Silicon). JSON-schema output needs the OFFICIAL Ollama build
+# (scripts/install_ollama.sh); Homebrew's build lacks libollama_xgrammar and ignores the schema on MLX models.
+model = "gemma4:26b-mlx"
 embed_model = "bge-m3"   # semantic search for the grammar tutor
-keep_alive = -1           # keep the model resident in RAM
+# Sampling recommended for Gemma 4. JSON calls never go below this temperature: at 0.2 the MLX runtime sometimes
+# loops inside a string until the token cap (measured 25% of runs for question generation).
+structured_min_temperature = 0.7
+top_p = 0.95
+top_k = 64
+repeat_penalty = 1.1      # measured: 11/12 clean question sets vs 7/12 without, and no 30 s loops
+keep_alive = "60m"       # the LLM (~18 GB) leaves RAM after 60 idle minutes; the next request reloads it (a few seconds)
 # The chat assistant needs more context (profile + history + grammar passages). Do not vary it per
 # request: Ollama reloads the model whenever num_ctx changes.
 num_ctx = 8192
@@ -18,6 +27,9 @@ temperature = 0.6
 [stt]
 backend = "mlx-whisper"
 model = "mlx-community/whisper-large-v3-turbo"
+
+[tts]
+default_voice = "Quang Anh"      # the assistant's own voice (models/voices/quang-anh); speaks Vietnamese and English
 
 [tts.en]
 backend = "kokoro-onnx"
@@ -29,6 +41,7 @@ voice = "am_michael"          # male by default; the learner can pick another in
 backend = "vieneu"                  # natural Vietnamese voices; "piper" below is the lightweight alternative
 model_dir = "models/vieneu"
 codec_dir = "models/moss-codec"
+voices_dir = "models/voices"         # own voices: <folder>/ref.wav + voice.json
 voice = "Hải Đăng"                   # male by default; the learner can pick another in settings
 # backend = "piper"
 # model_path = "models/vi_VN-vais1000-medium.onnx"

@@ -2,21 +2,28 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import secrets
+import base64
 import tempfile
 from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Optional
 
 from fastapi import FastAPI, Header, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from .backends.base import BackendUnavailable
+import wave
+
+from .backends.base import OUTPUT_SAMPLE_RATE, BackendUnavailable
 from .backends.factory import Backends, build_backends
+from .backends.energy_vad import EnergyVAD
 from .pronunciation.scorer import PhonemeScorer, PronunciationError
+from .pronunciation.shadow import ShadowSession
 from .settings import Settings, load_settings, ROOT
-from .media.audio_io import MediaError, decode_to_pcm16
+from .idle import IdleMiddleware, IdleTracker, idle_limit_seconds, watch_idle
+from .media.audio_io import VIDEO_SUFFIXES, MediaError, decode_to_pcm16, extract_thumbnail
 from .media.sentences import sentences_from_words
 from .text.tasks import SCHEMAS, TaskError, generate_verified_questions, run_task
 from .voice.lang import strip_cjk
@@ -28,6 +35,9 @@ MAX_AUDIO_BYTES = 30 * 16000 * 2 + 4096     # 30 s of 16 kHz PCM16 (pronunciatio
 MAX_MEDIA_BYTES = 300 * 1024 * 1024
 MAX_CHAT_MESSAGES = 40
 MAX_CHAT_CHARS = 24000
+MAX_SHADOW_FRAME = 64 * 1024                # one audio frame on /shadow/ws
+MAX_SHADOW_CONTROL = 2048                   # one JSON control frame on /shadow/ws
+SHADOW_SILENCE_MS = 800                     # silence after speech that ends a shadowing turn
 MAX_SPEECH_BYTES = 90 * 16000 * 2 + 4096    # 90 s (Speaking exam answers)
 
 
@@ -57,9 +67,20 @@ def create_app(settings: Optional[Settings] = None, backends: Optional[Backends]
             except Exception as exc:               # voice and text keep working without pronunciation scoring
                 print(f"[ai-service] pronunciation scoring unavailable: {exc}")
                 app.state.scorer = None
-        yield
+        if app.state.scorer is not None and hasattr(app.state.scorer, "recognise_phonemes"):
+            try:   # one throwaway pass moves the ~1.8 s first-call cost here instead of onto the first learner
+                await app.state.scorer.recognise_phonemes(b"\x00\x01" * 8000)
+            except Exception:
+                pass
+        idle_task = asyncio.create_task(watch_idle(app.state.idle, idle_limit_seconds()))
+        try:
+            yield
+        finally:
+            idle_task.cancel()
 
     app = FastAPI(title="ilovetoeic ai-service", version="0.1.0", lifespan=lifespan)
+    app.state.idle = IdleTracker()
+    app.add_middleware(IdleMiddleware, tracker=app.state.idle)
     app.state.tutor = (GrammarTutor(settings.tutor["backend_url"], settings.token)
                        if settings.tutor.get("backend_url") else None)
 
@@ -177,6 +198,33 @@ def create_app(settings: Optional[Settings] = None, backends: Optional[Backends]
         except PronunciationError as exc:
             return JSONResponse(status_code=422, content={"error": str(exc)})
 
+    @app.post("/tts")
+    async def tts_speak(request: Request, x_ai_token: Optional[str] = Header(default=None)):
+        """Body: {"text": str (<= 300 chars), "lang": "en"|"vi", "voice"?: str, "speed"?: 0.5-1.5}. Returns a WAV (24 kHz mono).
+        Used by the website to play the corrected sentence in a speaking report."""
+        if not authorized(x_ai_token):
+            return JSONResponse(status_code=401, content={"error": "unauthorized"})
+        try:
+            data = await request.json()
+            text = strip_cjk(str(data.get("text", ""))).strip()
+            lang = data.get("lang", "en")
+            speed = float(data.get("speed", 1.0))
+            voice = str(data.get("voice") or "")
+        except (ValueError, AttributeError, TypeError):
+            return JSONResponse(status_code=400, content={"error": "invalid body"})
+        if not text or len(text) > 300 or lang not in ("en", "vi") or not 0.5 <= speed <= 1.5:
+            return JSONResponse(status_code=400, content={"error": "text must be 1-300 characters, lang en or vi, speed 0.5-1.5"})
+        pcm = b"".join([chunk async for chunk in app.state.backends.tts.synthesize(text, lang, voice, speed)])
+        if not pcm:
+            return JSONResponse(status_code=422, content={"error": "nothing to say"})
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(OUTPUT_SAMPLE_RATE)
+            out.writeframes(pcm)
+        return Response(content=buffer.getvalue(), media_type="audio/wav")
+
     @app.post("/stt/transcribe")
     async def stt_transcribe(request: Request, language: str = "en", x_ai_token: Optional[str] = Header(default=None)):
         """Body: raw 16 kHz mono PCM16. Used by the Speaking mock exam."""
@@ -188,7 +236,9 @@ def create_app(settings: Optional[Settings] = None, backends: Optional[Backends]
             return JSONResponse(status_code=422, content={"error": str(exc)})
         if len(pcm) < 3200:
             return JSONResponse(status_code=422, content={"error": "audio is too short"})
-        result = await app.state.backends.stt.transcribe(pcm, 16000, language if language in ("en", "vi") else "en")
+        # "auto" lets Whisper detect the language (the assistant's microphone button); anything unknown keeps English.
+        lang = None if language == "auto" else (language if language in ("en", "vi") else "en")
+        result = await app.state.backends.stt.transcribe(pcm, 16000, lang)
         return {"text": result.text, "language": result.language, "seconds": round(len(pcm) / 32000, 2)}
 
     @app.post("/media/transcribe")
@@ -210,11 +260,17 @@ def create_app(settings: Optional[Settings] = None, backends: Optional[Backends]
                 pcm = await decode_to_pcm16(handle.name)
             except MediaError as exc:
                 return JSONResponse(status_code=422, content={"error": str(exc)})
+            thumbnail_jpeg = None
+            if suffix.lower() in VIDEO_SUFFIXES:  # a picture of the video, taken early so a black first frame is skipped
+                thumbnail_jpeg = await extract_thumbnail(handle.name, min(max(len(pcm) / 32000 * 0.1, 1.0), 8.0))
         if len(pcm) < 16000:
             return JSONResponse(status_code=422, content={"error": "audio is too short"})
         found = await app.state.backends.stt.transcribe_words(pcm, language if language in ("en", "vi") else "en")
-        return {"duration": round(len(pcm) / 32000, 2), "language": found["language"],
-                "segments": sentences_from_words(found["words"])}
+        result = {"duration": round(len(pcm) / 32000, 2), "language": found["language"],
+                  "segments": sentences_from_words(found["words"])}
+        if thumbnail_jpeg:
+            result["thumbnail"] = base64.b64encode(thumbnail_jpeg).decode("ascii")
+        return result
 
     @app.websocket("/voice/ws")
     async def voice_ws(ws: WebSocket, token: Optional[str] = None):
@@ -239,7 +295,7 @@ def create_app(settings: Optional[Settings] = None, backends: Optional[Backends]
             b.llm, b.stt, b.tts, b.vad_factory(), send_json, send_bytes,
             max_history_chars=int(voice_cfg.get("max_history_chars", 6000)),
             max_session_seconds=int(voice_cfg.get("max_session_seconds", 900)),
-            tutor=app.state.tutor,
+            tutor=app.state.tutor, scorer=getattr(app.state, "scorer", None),
         )
         try:
             while not session.ended:
@@ -264,6 +320,71 @@ def create_app(settings: Optional[Settings] = None, backends: Optional[Backends]
                 pass
         finally:
             await session._cancel_turn(announce=False)
+            try:
+                await ws.close()
+            except RuntimeError:
+                pass
+
+    @app.websocket("/shadow/ws")
+    async def shadow_ws(ws: WebSocket, token: Optional[str] = None):
+        """Realtime shadowing (contract: docs/agents/shadowing.md section 1). One session, many turns."""
+        header_token = ws.headers.get("x-ai-token")
+        if not authorized(header_token or token):
+            await ws.close(code=4401)
+            return
+        await ws.accept()
+        lock = asyncio.Lock()
+
+        async def send_json(payload: dict) -> None:
+            async with lock:
+                await ws.send_text(json.dumps(payload, ensure_ascii=False))
+
+        scorer = getattr(app.state, "scorer", None)
+        if scorer is None:
+            await send_json({"type": "error", "message": "pronunciation scoring is not available"})
+            await ws.close(code=1011)
+            return
+        vad_cfg = settings.vad
+        session = ShadowSession(
+            scorer, lambda: EnergyVAD(threshold=float(vad_cfg.get("threshold", 0.015)), min_silence_ms=SHADOW_SILENCE_MS,
+                                      min_speech_ms=int(vad_cfg.get("min_speech_ms", 160))), send_json)
+        try:
+            while True:
+                message = await ws.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
+                if message.get("bytes") is not None:
+                    frame = message["bytes"]
+                    if len(frame) > MAX_SHADOW_FRAME:
+                        await send_json({"type": "error", "message": "audio frame is larger than 64 KB"})
+                        continue
+                    for event in await session.on_audio(frame):
+                        await send_json(event)
+                elif message.get("text") is not None:
+                    if len(message["text"]) > MAX_SHADOW_CONTROL:
+                        await send_json({"type": "error", "message": "control frame is too large"})
+                        continue
+                    try:
+                        data = json.loads(message["text"])
+                    except json.JSONDecodeError:
+                        await send_json({"type": "error", "message": "invalid JSON"})
+                        continue
+                    kind = data.get("type") if isinstance(data, dict) else None
+                    if kind == "start":
+                        text = data.get("text")
+                        await send_json(await session.start(text if isinstance(text, str) else ""))
+                    elif kind == "stop":
+                        await send_json(await session.stop())
+                    elif kind == "cancel":
+                        session.cancel()
+                    else:
+                        await send_json({"type": "error", "message": "unknown message type"})
+        except (WebSocketDisconnect, RuntimeError):
+            pass  # the browser closed the page
+        except Exception as exc:  # noqa: BLE001  never take the service down because of one connection
+            print(f"[shadow] connection failed: {type(exc).__name__}: {exc}")
+        finally:
+            session.cancel()
             try:
                 await ws.close()
             except RuntimeError:

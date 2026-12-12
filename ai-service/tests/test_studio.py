@@ -115,6 +115,22 @@ class MediaEndpointTests(unittest.TestCase):
         self.assertAlmostEqual(body["duration"], 3.0, delta=0.2)
         self.assertEqual("".join(s["text"] for s in body["segments"]).replace(" ", ""), "goodmorning.welcometotheofficetoday.")
 
+    def test_video_upload_returns_a_jpeg_frame_and_audio_does_not(self):
+        import base64, shutil, tempfile
+        if not shutil.which("ffmpeg"):
+            self.skipTest("ffmpeg not installed")
+        with tempfile.TemporaryDirectory() as d:
+            mp4 = Path(d) / "clip.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10:duration=3",
+                            "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-shortest", "-pix_fmt", "yuv420p", str(mp4)], check=True)
+            client = make_client()
+            video = client.post("/media/transcribe", params={"suffix": ".mp4"}, content=mp4.read_bytes())
+            self.assertEqual(video.status_code, 200)
+            self.assertEqual(base64.b64decode(video.json()["thumbnail"])[:3], b"\xff\xd8\xff")
+            wav = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-f", "wav", "-"],
+                                 capture_output=True, check=True).stdout
+            self.assertNotIn("thumbnail", client.post("/media/transcribe", params={"suffix": ".wav"}, content=wav).json())
+
     def test_garbage_is_rejected(self):
         self.assertEqual(make_client().post("/media/transcribe", content=b"not audio at all").status_code, 422)
 

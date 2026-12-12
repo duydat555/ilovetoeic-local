@@ -53,8 +53,9 @@ class FakeSTT(STTBackend):
             {"word": " " + w, "start": i * step, "end": (i + 1) * step - 0.05} for i, w in enumerate(words)]}
 
     def __init__(self, text: str | Callable[[bytes], str] = "Hello", language: str = "en", delay: float = 0.0,
-                 uncertain: Optional[List[tuple]] = None):
+                 uncertain: Optional[List[tuple]] = None, words: Optional[List[dict]] = None):
         self.text, self.language, self.delay = text, language, delay
+        self.words = words   # canned word timings returned when word_confidence is requested
         self.uncertain = uncertain or []
         self.calls: List[int] = []
         self.word_confidence_requests: List[bool] = []
@@ -70,7 +71,8 @@ class FakeSTT(STTBackend):
         text = self.text(pcm16) if callable(self.text) else self.text
         return STTResult(text=text, language=self.language, duration=len(pcm16) / (sample_rate * 2),
                          uncertain_words=list(self.uncertain) if word_confidence else [],
-                         clarity=0.4 if word_confidence and self.uncertain else None)
+                         clarity=0.4 if word_confidence and self.uncertain else None,
+                         words=list(self.words) if word_confidence and self.words else [])
 
 
 class FakeTTS(TTSBackend):

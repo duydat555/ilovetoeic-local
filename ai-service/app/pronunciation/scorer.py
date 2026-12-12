@@ -51,6 +51,7 @@ class PhonemeScorer:
         self.model_dir = model_dir
         self.device = device
         self._lock = threading.Lock()
+        self._infer_lock = threading.Lock()          # one forward pass at a time: voice scoring and shadowing share the model
         self._model = None
         self._tokenizer = None
         self._extractor = None
@@ -92,7 +93,7 @@ class PhonemeScorer:
         import torch
 
         inputs = self._extractor(samples, sampling_rate=SAMPLE_RATE, return_tensors="pt")
-        with torch.inference_mode():
+        with self._infer_lock, torch.inference_mode():
             logits = self._model(inputs.input_values.to(self._device)).logits
         ids = logits.argmax(dim=-1)[0].cpu().tolist()
         phones: List[str] = []
@@ -105,6 +106,22 @@ class PhonemeScorer:
             previous = token_id
         return phones
 
+    def recognise_samples(self, samples: np.ndarray) -> List[str]:
+        self.load()
+        peak = float(np.max(np.abs(samples))) or 1.0 if len(samples) else 1.0
+        samples = samples / peak * 0.9 if peak < 0.2 else samples          # quiet recordings: bring the level up
+        return self.recognize(samples)
+
+    def recognise_phonemes_blocking(self, pcm16: bytes) -> List[str]:
+        """Phonemes heard in the audio so far (used for live partial results; no length limits except a tiny minimum)."""
+        samples = pcm16_to_float32(pcm16[: len(pcm16) // 2 * 2])
+        if len(samples) < SAMPLE_RATE * 0.1:
+            return []
+        return self.recognise_samples(samples)
+
+    async def recognise_phonemes(self, pcm16: bytes) -> List[str]:
+        return await asyncio.to_thread(self.recognise_phonemes_blocking, pcm16)
+
     def score_blocking(self, pcm16: bytes, reference: str) -> dict:
         words = split_words(reference)
         if not words:
@@ -115,10 +132,7 @@ class PhonemeScorer:
             raise PronunciationError("audio is too short")
         if seconds > MAX_SECONDS:
             raise PronunciationError(f"audio is longer than {MAX_SECONDS}s")
-        self.load()
-        peak = float(np.max(np.abs(samples))) or 1.0
-        samples = samples / peak * 0.9 if peak < 0.2 else samples          # quiet recordings: bring the level up
-        heard = self.recognize(samples)
+        heard = self.recognise_samples(samples)
         overall, results = score_words(self.expected(words), heard)
         return {
             "score": overall,

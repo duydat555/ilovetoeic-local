@@ -9,6 +9,7 @@ external-data files that resolve outside the model directory. We therefore keep 
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -36,11 +37,33 @@ def _use_local_codec(codec_dir: Path) -> None:
 
 
 class VieNeuTTS(TTSBackend):
-    def __init__(self, model_dir: str, codec_dir: str, voice: str = "Hải Đăng"):
+    def __init__(self, model_dir: str, codec_dir: str, voice: str = "Hải Đăng", voices_dir: Optional[str] = None):
         self.model_dir, self.codec_dir, self.default_voice = Path(model_dir), Path(codec_dir), voice
         self._engine = None
         self._voices: List[str] = []
+        self._custom = self._scan_custom_voices(Path(voices_dir)) if voices_dir else {}
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tts-vi")
+
+    @staticmethod
+    def _scan_custom_voices(root: Path) -> dict:
+        """Own voices: models/voices/<folder>/ref.wav (about 5-8 s of clean speech) + voice.json {"name": "..."}.
+
+        The reference clip carries the speaker and the speaking style; nothing is trained. These folders live under
+        models/ (not committed): only add a voice you are allowed to use.
+        """
+        found = {}
+        for meta in sorted(root.glob("*/voice.json")) if root.is_dir() else []:
+            try:
+                name = str(json.loads(meta.read_text(encoding="utf-8")).get("name") or "").strip()
+            except (OSError, ValueError):
+                continue
+            ref = meta.parent / "ref.wav"
+            if name and ref.is_file():
+                found[name] = ref
+        return found
+
+    def owns_voice(self, voice: str) -> bool:
+        return voice in self._custom
 
     def _load(self):
         if self._engine is None:
@@ -53,7 +76,7 @@ class VieNeuTTS(TTSBackend):
                     raise BackendUnavailable(f"VieNeu file missing: {needed} (run scripts/download_models.py)")
             _use_local_codec(self.codec_dir)
             self._engine = Vieneu(backbone_repo=str(self.model_dir), onnx_dir=str(self.model_dir / "onnx_update"))
-            self._voices = [name for _label, name in self._engine.list_preset_voices()]
+            self._voices = [name for _label, name in self._engine.list_preset_voices()] + list(self._custom)
         return self._engine
 
     def voice_names(self) -> List[str]:
@@ -81,7 +104,9 @@ class VieNeuTTS(TTSBackend):
             stream = None
             try:
                 name = self._resolve_voice(voice)          # also loads the engine on first use
-                stream = self._engine.infer_stream(text, voice=name)
+                ref = self._custom.get(name)
+                stream = (self._engine.infer_stream(text, ref_audio=str(ref)) if ref
+                          else self._engine.infer_stream(text, voice=name))
                 for chunk in stream:
                     if stop.is_set():          # the learner interrupted: stop after the current chunk
                         break

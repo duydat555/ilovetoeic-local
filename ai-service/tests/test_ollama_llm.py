@@ -59,7 +59,50 @@ class OllamaLLMTests(unittest.IsolatedAsyncioTestCase):
         text = await make(handler).complete([{"role": "user", "content": "x"}], json_schema=schema)
         self.assertEqual(json.loads(text), {"ok": True})
         self.assertEqual(seen["body"]["format"], schema)
-        self.assertIs(seen["body"]["stream"], False)
+        self.assertIs(seen["body"]["stream"], True)   # structured calls are read as a stream so a runaway can be cut
+
+    async def test_structured_call_uses_minimum_temperature_and_sampling(self):
+        seen = {}
+
+        def handler(request):
+            seen["body"] = json.loads(request.content)
+            return httpx.Response(200, json={"message": {"content": "{}"}, "done": True})
+        llm = make(handler, structured_min_temperature=0.7, sampling={"top_p": 0.95, "top_k": 64})
+        await llm.complete([{"role": "user", "content": "x"}], json_schema={"type": "object"}, temperature=0.2)
+        self.assertEqual((seen["body"]["options"]["temperature"], seen["body"]["options"]["top_p"], seen["body"]["options"]["top_k"]), (0.7, 0.95, 64))
+        await llm.complete([{"role": "user", "content": "x"}], json_schema={"type": "object"}, temperature=0.9)
+        self.assertEqual(seen["body"]["options"]["temperature"], 0.9)
+
+    async def test_structured_stream_is_cut_when_the_model_repeats_itself(self):
+        loop = "usage/contextual usage/noun form/"
+        lines = [{"message": {"content": '{"questions": [{"explanation_vi": "'}}] + [{"message": {"content": loop}}] * 40
+        lines.append({"message": {"content": "never read"}, "done": True})
+
+        def handler(request):
+            return httpx.Response(200, content="\n".join(json.dumps(x) for x in lines).encode())
+        text = await make(handler).complete([{"role": "user", "content": "x"}], json_schema={"type": "object"})
+        self.assertNotIn("never read", text)
+        self.assertLess(len(text), 600)
+
+    def test_is_looping_ignores_normal_text(self):
+        from app.backends.ollama_llm import is_looping
+        self.assertFalse(is_looping("a normal sentence about invoices. " * 5 + "and then something different happens here, ok."))
+        table = ("| Từ | Cách dùng | Ví dụ | Ghi chú |\n| :--- | :--- | :--- | :--- |\n| since | mốc thời gian | since 2010 | hiện tại hoàn thành |\n"
+                 "| for | khoảng thời gian | for 5 years | hiện tại hoàn thành |\n| ago | quá khứ đơn | two years ago | không dùng với perfect |\n"
+                 "| during | trong suốt | during the meeting | đi với danh từ |\n")
+        self.assertFalse(is_looping(table))
+        self.assertTrue(is_looping("Phần này kiểm tra " + "usage/contextual usage/noun form/" * 12))
+
+    async def test_structured_stream_is_cut_when_the_model_loops_on_whitespace(self):
+        lines = [{"message": {"content": '{"cards": [{"i": 0}'}}] + [{"message": {"content": "\n  "}}] * 200
+        lines.append({"message": {"content": "never read"}, "done": True})
+
+        def handler(request):
+            return httpx.Response(200, content="\n".join(json.dumps(x) for x in lines).encode())
+        text = await make(handler).complete([{"role": "user", "content": "x"}], json_schema={"type": "object"})
+        self.assertTrue(text.startswith('{"cards": [{"i": 0}'))
+        self.assertNotIn("never read", text)
+        self.assertEqual(text, text.rstrip())
 
     async def test_warmup_runs_a_real_one_token_generation_with_normal_options(self):
         seen = {}

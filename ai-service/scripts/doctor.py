@@ -75,6 +75,28 @@ async def main() -> int:
     await asyncio.gather(backends.llm.warmup(), backends.stt.warmup(), backends.tts.warmup(), return_exceptions=True)
     print(f"      models warmed up in {time.perf_counter() - t:.1f}s\n")
 
+    # 1b. Structured output: every JSON task of the website relies on it. A runtime that silently ignores the schema
+    # (Homebrew Ollama without libollama_xgrammar on MLX models) would look healthy but break grading, flashcards, plans...
+    try:
+        schema = {"type": "object", "required": ["city", "population_millions"], "properties": {
+            "city": {"type": "string"}, "population_millions": {"type": "number"}}}
+        import json as _json
+        t = time.perf_counter()
+        raw = await backends.llm.complete(
+            [{"role": "user", "content": "Give the capital of Vietnam and its population in millions."}],
+            json_schema=schema, temperature=0, num_predict=120)
+        data = _json.loads(raw)
+        report(isinstance(data.get("city"), str) and isinstance(data.get("population_millions"), (int, float)),
+               f"Structured output honours the JSON schema: {data} ({time.perf_counter() - t:.1f}s)")
+    except Exception as exc:
+        report(False, f"Structured output honours the JSON schema: {type(exc).__name__}: {str(exc)[:120]}")
+    try:
+        running = httpx.get(f"{base}/api/ps", timeout=5).json().get("models", [])
+        for m in running:
+            report(True, f"Resident model {m.get('name')}: {m.get('size', 0) / 1e9:.1f} GB, context {m.get('context_length', '?')}")
+    except Exception:
+        pass
+
     # 2 + 3. TTS then STT round trip (label -> (language, sentence))
     samples = {
         "en": ("en", "Hello, how are you today? I would like to practice English."),

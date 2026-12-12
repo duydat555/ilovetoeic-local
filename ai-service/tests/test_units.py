@@ -146,7 +146,7 @@ class SettingsPromptTests(unittest.TestCase):
     def test_both_profiles_load(self):
         mac = load_settings("mac")
         lite = load_settings("win-lite")
-        self.assertEqual(mac.llm["model"], "qwen3:14b")
+        self.assertEqual(mac.llm["model"], "gemma4:26b-mlx")
         self.assertIn("3b", lite.llm["model"])
         self.assertEqual(lite.host, "127.0.0.1")
 

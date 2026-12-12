@@ -43,6 +43,24 @@ class AudioEndpointTests(unittest.TestCase):
         self.assertEqual((r.status_code, r.json()["score"]), (200, 88))
         self.assertEqual(scorer.calls, [(16000, "Hello there")])
 
+    def test_tts_returns_a_wav_and_validates(self):
+        import io
+        import wave
+        c = make()
+        r = c.post("/tts", json={"text": "I would like a quiet room.", "lang": "en", "speed": 0.9})
+        self.assertEqual((r.status_code, r.headers["content-type"]), (200, "audio/wav"))
+        with wave.open(io.BytesIO(r.content)) as w:
+            self.assertEqual((w.getnchannels(), w.getsampwidth(), w.getframerate()), (1, 2, 24000))
+            self.assertGreater(w.getnframes(), 0)
+        for bad in ({"text": "", "lang": "en"}, {"text": "x" * 301, "lang": "en"}, {"text": "hi", "lang": "fr"},
+                    {"text": "hi", "lang": "en", "speed": 3}):
+            self.assertEqual(c.post("/tts", json=bad).status_code, 400, bad)
+
+    def test_tts_needs_the_token(self):
+        c = make(token="secret")
+        self.assertEqual(c.post("/tts", json={"text": "hi", "lang": "en"}).status_code, 401)
+        self.assertEqual(c.post("/tts", json={"text": "hi", "lang": "en"}, headers={"X-AI-Token": "secret"}).status_code, 200)
+
     def test_score_errors(self):
         c = make(scorer=FakeScorer())
         self.assertEqual(c.post("/pronunciation/score", params={"text": " "}, content=b"\x00\x01" * 8000).status_code, 422)

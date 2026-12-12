@@ -27,6 +27,18 @@ EQUIVALENT_GROUPS = [
 ]
 
 
+# Words that natural speech reduces when unstressed (to /tə/, the /ðə/ /ðɪ/, and /ən/...). Their vowels are not
+# penalised for reductions; their consonants and the word being present at all still count.
+FUNCTION_WORDS = frozenset("""to the a an of and for at can that than your her him them was were do does has have had be been are is as
+but or from some would could should must there we he she you me my our""".split())
+VOWEL_LETTERS = set("aeiouæɑɒɔəɐɚɜɝɛɪʊʌᵻᵿ")
+REDUCED_VOWELS = {"ə", "ɐ", "ɚ", "ɜ", "ɝ", "ɪ", "ʊ", "i", "u", "ᵻ", "ᵿ"}
+
+
+def is_vowel(phone: str) -> bool:
+    return bool(phone) and phone[0] in VOWEL_LETTERS
+
+
 def normalize(phone: str) -> str:
     return "".join(ch for ch in phone if ch not in IGNORED).strip()
 
@@ -78,12 +90,15 @@ class WordResult:
     tip: str = ""
 
 
-def _align(expected: Sequence[str], heard: Sequence[str]) -> List[Tuple[Optional[int], Optional[int]]]:
-    """Edit-distance alignment; returns pairs of indices (expected, heard); None marks an insertion or a deletion."""
+def _align(expected: Sequence[str], heard: Sequence[str], free_tail: bool = False, free_head: bool = False) -> List[Tuple[Optional[int], Optional[int]]]:
+    """Edit-distance alignment; returns pairs of indices (expected, heard); None marks an insertion or a deletion.
+
+    free_tail: the expected side may end early at no cost (the learner has not got that far yet); the unmatched
+    expected tail is simply left out of the returned pairs. Ties prefer matching more of the expected sentence."""
     n, m = len(expected), len(heard)
     cost = [[0.0] * (m + 1) for _ in range(n + 1)]
     for i in range(1, n + 1):
-        cost[i][0] = float(i)
+        cost[i][0] = 0.0 if free_head else float(i)
     for j in range(1, m + 1):
         cost[0][j] = float(j)
     for i in range(1, n + 1):
@@ -92,7 +107,14 @@ def _align(expected: Sequence[str], heard: Sequence[str]) -> List[Tuple[Optional
             cost[i][j] = min(cost[i - 1][j - 1] + sub, cost[i - 1][j] + 1.0, cost[i][j - 1] + 1.0)
     pairs: List[Tuple[Optional[int], Optional[int]]] = []
     i, j = n, m
+    if free_tail:
+        best = cost[n][m]
+        for k in range(n - 1, -1, -1):
+            if cost[k][m] < best:
+                best, i = cost[k][m], k
     while i > 0 or j > 0:
+        if free_head and j == 0:
+            break
         if i > 0 and j > 0:
             sub = 0.0 if same_sound(expected[i - 1], heard[j - 1]) else 1.0
             if cost[i][j] == cost[i - 1][j - 1] + sub:
@@ -121,13 +143,28 @@ def score_words(expected_words: List[Tuple[str, List[str]]], heard: List[str]) -
     if not flat:
         return 0, results
 
-    for exp_i, heard_j in _align(flat, heard_clean):
+    _attach(results, flat, owner, heard_clean, _align(flat, heard_clean))
+    return _grade(results)
+
+
+def _attach(results: List[WordResult], flat: List[str], owner: List[int], heard_clean: List[str],
+            pairs: List[Tuple[Optional[int], Optional[int]]]) -> None:
+    """Turn alignment pairs into per-word phoneme results."""
+    for exp_i, heard_j in pairs:
         if exp_i is None:
             continue                      # an extra sound the learner added: not blamed on a specific expected phoneme
         heard_phone = heard_clean[heard_j] if heard_j is not None else None
         ok = heard_phone is not None and same_sound(flat[exp_i], heard_phone)
         results[owner[exp_i]].phonemes.append(PhonemeResult(flat[exp_i], heard_phone, ok))
+    for result in results:
+        if result.word.lower() in FUNCTION_WORDS and any(p.heard is not None for p in result.phonemes):
+            for p in result.phonemes:      # reduced vowel (or a swallowed one) in an unstressed function word is fine
+                if not p.ok and is_vowel(p.expected) and (p.heard is None or (is_vowel(p.heard) and p.heard in REDUCED_VOWELS)):
+                    p.ok = True
 
+
+def _grade(results: List[WordResult]) -> Tuple[int, List[WordResult]]:
+    """Per-word score and Vietnamese tip from the attached phonemes; returns (overall 0-100, results)."""
     right = total = 0
     for result in results:
         good = sum(1 for p in result.phonemes if p.ok)
@@ -139,4 +176,63 @@ def score_words(expected_words: List[Tuple[str, List[str]]], heard: List[str]) -
             if p.expected in TIPS_VI:
                 result.tip = TIPS_VI[p.expected]
                 break
-    return round(100 * right / total), results
+    return (round(100 * right / total) if total else 0), results
+
+
+# ---- live (partial) scoring while the learner is still speaking
+PARTIAL_WORD_FRACTION = 0.6      # the word being spoken counts once this share of its sounds has been heard
+PASS_SCORE = 70
+
+
+@dataclass
+class PrefixWord:
+    word: str
+    state: str                    # "ok" | "bad" | "current" | "pending"
+    score: Optional[int] = None
+    tip: str = ""
+    phonemes: List[PhonemeResult] = field(default_factory=list)
+
+
+def align_prefix(expected_words: List[str], expected_phonemes_per_word: List[List[str]],
+                 heard_phonemes: List[str], free_head: bool = False) -> Tuple[int, List[PrefixWord]]:
+    """Align what has been heard so far with the START of the sentence. Words the learner has not reached are
+    `pending` and never penalised. Returns (cursor, words): words < cursor are ok/bad, the word at cursor is
+    `current` (being spoken or next), the rest pending. cursor == len(words) when the whole sentence was reached."""
+    flat: List[str] = []
+    owner: List[int] = []
+    for w, phones in enumerate(expected_phonemes_per_word):
+        for phone in phones:
+            p = normalize(phone)
+            if p:
+                flat.append(p)
+                owner.append(w)
+    heard_clean = [h for h in (normalize(x) for x in heard_phonemes) if h]
+    count = len(expected_words)
+    results = [WordResult(word=word, score=0) for word in expected_words]
+    pairs = _align(flat, heard_clean, free_tail=True, free_head=free_head) if flat and heard_clean else []
+    _attach(results, flat, owner, heard_clean, pairs)
+
+    totals = [0] * count
+    for w in owner:
+        totals[w] += 1
+    material = [sum(1 for p in r.phonemes if p.heard is not None) for r in results]
+    reached = [w for w in range(count) if material[w] > 0]
+    last = reached[-1] if reached else -1
+    if last < 0:
+        cursor = 0
+    elif material[last] / max(1, totals[last]) < PARTIAL_WORD_FRACTION:
+        cursor = last                          # still in the middle of this word
+    else:
+        cursor = last + 1
+    _grade(results)
+    first = min((w for w in range(count) if results[w].phonemes), default=0) if free_head else 0
+
+    words: List[PrefixWord] = []
+    for w, r in enumerate(results):
+        if w < first and w < cursor:
+            words.append(PrefixWord(r.word, "skipped"))
+        elif w < cursor:
+            words.append(PrefixWord(r.word, "ok" if r.score >= PASS_SCORE else "bad", r.score, r.tip, r.phonemes))
+        else:
+            words.append(PrefixWord(r.word, "current" if w == cursor else "pending"))
+    return cursor, words

@@ -25,3 +25,21 @@ async def decode_to_pcm16(path: str, max_seconds: float = 3600.0) -> bytes:
     if len(out) / 32000 > max_seconds:
         raise MediaError(f"media is longer than {int(max_seconds // 60)} minutes")
     return out
+
+
+VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv", ".m4v", ".avi"}
+
+
+async def extract_thumbnail(path: str, at_seconds: float = 2.0, width: int = 640) -> bytes | None:
+    """One JPEG frame of a video (None when the file has no picture or ffmpeg is missing): used as the lesson cover."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return None
+    process = await asyncio.create_subprocess_exec(
+        ffmpeg, "-v", "error", "-nostdin", "-ss", f"{max(0.0, at_seconds):.2f}", "-i", path,
+        "-frames:v", "1", "-vf", f"scale='min({width},iw)':-2", "-q:v", "4", "-f", "image2pipe", "-vcodec", "mjpeg", "-",
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    out, _ = await process.communicate()
+    if process.returncode != 0 or len(out) < 500:
+        return None
+    return out

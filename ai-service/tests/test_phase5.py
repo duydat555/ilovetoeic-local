@@ -142,5 +142,73 @@ class VoiceTutorTests(unittest.TestCase):
         self.assertIn("[Reference] since + mốc", last_user)
 
 
+class RobustJsonTests(unittest.TestCase):
+    def test_extract_json_strips_fences_and_stray_text(self):
+        from app.text.tasks import extract_json
+        self.assertEqual(extract_json('```json\n{"a": 1}\n```'), '{"a": 1}')
+        self.assertEqual(extract_json('. {"a": {"b": 2}} trailing'), '{"a": {"b": 2}}')
+        self.assertEqual(extract_json("no json here"), "no json here")
+
+    def test_fenced_output_is_still_parsed(self):
+        class Fenced(FakeLLM):
+            async def complete(self, messages, json_schema=None, **options):
+                return '```json\n{"verdict": "ok", "category": "none", "reason": ""}\n```'
+        self.assertEqual(asyncio.run(run_task(Fenced("x"), "moderate", {"text": "hello there"}))["verdict"], "ok")
+
+    def test_truncated_output_is_retried_once_and_every_call_is_capped(self):
+        calls = []
+        replies = iter(['{"verdict": "blo', '{"verdict": "block", "category": "insult", "reason": "Xúc phạm."}'])
+
+        class Cut(FakeLLM):
+            async def complete(self, messages, json_schema=None, **options):
+                calls.append(options)
+                return next(replies)
+        out = asyncio.run(run_task(Cut("x"), "moderate", {"text": "hello there"}))
+        self.assertEqual(out["verdict"], "block")
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(all(c["num_predict"] == 200 for c in calls))
+
+    def test_truncated_json_is_repaired_keeping_complete_items(self):
+        from app.text.tasks import repair_truncated_json, extract_json
+        cut = '{"title": "T", "sessions": [{"a": 1}, {"a": 2}, {"a": 3, "note": "unfinis'
+        self.assertEqual(json.loads(repair_truncated_json(cut)), {"title": "T", "sessions": [{"a": 1}, {"a": 2}]})
+        self.assertEqual(json.loads(extract_json('{"cards": [{"i": 0, "point": "x", "rule"')), {"cards": []})
+        self.assertEqual(json.loads(extract_json('{"a": {"b": [1, 2]}} ')), {"a": {"b": [1, 2]}})
+        self.assertEqual(repair_truncated_json("{"), "{")
+
+    def test_repaired_questions_keep_only_whole_items(self):
+        class Cut(FakeLLM):
+            async def complete(self, messages, json_schema=None, **options):
+                good = {"question": "A ___ b.", "a": "x", "b": "y", "c": "z", "d": "w", "answer": "A", "explanation_vi": "Vì sao."}
+                return json.dumps({"questions": [good, good]})[:-1] + ', {"question": "half'
+        out = asyncio.run(run_task(Cut("x"), "studio_questions", {"topic": "office", "count": 3}))
+        self.assertEqual(len(out["questions"]), 2)   # the two whole items survive, the half-written third is gone
+        self.assertTrue(all(q["answer"] == "A" for q in out["questions"]))
+
+    def test_still_broken_after_retry_raises(self):
+        class Broken(FakeLLM):
+            async def complete(self, messages, json_schema=None, **options):
+                return "{"
+        with self.assertRaises(TaskError):
+            asyncio.run(run_task(Broken("x"), "moderate", {"text": "hello there"}))
+
+    def test_question_budget_follows_the_requested_count_and_extra_questions_are_dropped(self):
+        from app.text.tasks import task_options
+        self.assertEqual(task_options("studio_questions", {"count": 3})["num_predict"], 1300)
+        self.assertEqual(task_options("studio_questions", {"count": 99})["num_predict"], 2200)
+        good = {"question": "A ___ b.", "a": "x", "b": "y", "c": "z", "d": "w", "answer": "A", "explanation_vi": "Vì sao."}
+
+        class Many(FakeLLM):
+            async def complete(self, messages, json_schema=None, **options):
+                return json.dumps({"questions": [{**good, "question": f"Q{n} ___"} for n in range(17)]})
+        out = asyncio.run(run_task(Many("x"), "studio_questions", {"topic": "office", "count": 3}))
+        self.assertEqual(len(out["questions"]), 3)
+
+    def test_plan_tasks_keep_long_budgets(self):
+        from app.text.tasks import task_options
+        self.assertEqual(task_options("study_plan")["timeout"], 420)
+        self.assertEqual(task_options("explain")["num_predict"], 1800)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -83,11 +83,15 @@ class MlxWhisperSTT(STTBackend):
         detected = result.get("language") or ""
         # The learner speaks English or Vietnamese. Noise can make Whisper guess another language.
         lang = detected if detected in ("en", "vi") else detect_lang(text)
-        uncertain, clarity = ([], None)
+        uncertain, clarity, timings = ([], None, [])
         if word_confidence:
             uncertain, clarity = weak_words(result)
+            for segment in result.get("segments", []):
+                for word in segment.get("words", []):
+                    if str(word.get("word", "")).strip() and "start" in word and "end" in word:
+                        timings.append({"word": word["word"], "start": float(word["start"]), "end": float(word["end"])})
         return STTResult(text=text, language=lang, duration=len(audio) / WHISPER_RATE,
-                         uncertain_words=uncertain, clarity=clarity)
+                         uncertain_words=uncertain, clarity=clarity, words=timings if text else [])
 
     async def transcribe_words(self, pcm16: bytes, language: Optional[str] = None) -> dict:
         """Whole recording at once (podcasts, listening tests). Words carry start/end seconds."""

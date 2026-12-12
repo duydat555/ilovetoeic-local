@@ -15,6 +15,9 @@ MAX_TEXT = 1500
 
 STYLE = ("Write every value in Vietnamese (tiếng Việt), keeping only the English words being taught. "
          "Be concrete and brief. Never use Chinese, Japanese or Korean characters.")
+# Constrained decoding on the MLX runtime lets a model loop on whitespace between JSON fields until the token cap is hit.
+# Asking for compact output keeps it on track (measured: flashcards failed 2/2 without this).
+COMPACT_JSON = " Output the JSON on a single line, with no line breaks or indentation, and include every field."
 # Small models drift back to English when the task text is English, so the language rule is repeated at the end.
 REMINDER = "\n\nTrả lời hoàn toàn bằng tiếng Việt, ngắn gọn."
 
@@ -27,7 +30,8 @@ SCORE_FIELDS = {"grade_writing": ("content", "grammar", "vocabulary", "organizat
                 "grade_speaking": ("content", "grammar", "vocabulary", "fluency")}
 # The text field that must be non-empty for an answer to count (scores may legitimately be 0).
 MAIN_FIELD = {"flashcards": "cards", "moderate": "verdict", "grammar_answer": "answer", "grade_writing": "summary", "grade_speaking": "summary", "studio_enrich": "items",
-              "studio_questions": "questions", "studio_verify": "answers", "study_plan": "sessions", "plan_adjust": "summary_vi"}
+              "studio_questions": "questions", "studio_verify": "answers", "study_plan": "sessions", "plan_adjust": "summary_vi",
+              "speak_help": "suggestions", "session_report": "scores", "mission_check": "done", "scenario_generate": "scene", "sentence_vocab": "items"}
 _OPTION = {"type": "string"}
 SCHEMAS: Dict[str, dict] = {
     "flashcards": {"type": "object", "required": ["cards"], "properties": {"cards": {"type": "array", "items": {
@@ -41,7 +45,7 @@ SCHEMAS: Dict[str, dict] = {
         "verdict": {"type": "string", "enum": ["ok", "warn", "block"]},
         "category": {"type": "string", "enum": ["none", "insult", "harassment", "hate", "sexual", "scam", "spam", "personal_info"]},
         "reason": {"type": "string", "description": "one short sentence in Vietnamese, empty if ok"}}},
-    "grammar_answer": {"type": "object", "required": ["found", "answer"], "properties": {
+    "grammar_answer": {"type": "object", "required": ["found", "answer", "sources"], "properties": {
         "found": {"type": "boolean", "description": "false if the passages do not help answer the question"},
         "answer": {"type": "string", "description": "answer in Vietnamese, formatted as Markdown"},
         "sources": {"type": "array", "items": {"type": "integer"}, "description": "numbers of the passages actually used"}}},
@@ -123,6 +127,42 @@ SCHEMAS["plan_adjust"] = {"type": "object", "required": ["summary_vi", "changes"
 
 class TaskError(ValueError):
     pass
+
+# ---- Speaking Hub tasks (contract: docs/agents/speaking-hub.md section 2)
+_SUGGESTION = {"type": "object", "required": ["en", "vi"], "properties": {
+    "en": {"type": "string", "description": "a natural English sentence the learner could say next"},
+    "vi": {"type": "string", "description": "Vietnamese translation of en"}}}
+SCHEMAS["speak_help"] = {"type": "object", "required": ["suggestions"], "properties": {
+    "suggestions": {"type": "array", "items": _SUGGESTION}}}
+SCHEMAS["session_report"] = {"type": "object", "required": ["scores", "mistakes", "phrases", "tips"], "properties": {
+    "scores": {"type": "object", "required": ["fluency", "grammar", "vocabulary"], "properties": {
+        "fluency": _SCORE, "grammar": _SCORE, "vocabulary": _SCORE, "pronunciation": _SCORE, "argument": _SCORE}},
+    "mistakes": _FIX,
+    "phrases": {"type": "array", "items": _SUGGESTION},
+    "tips": {"type": "array", "items": {"type": "string", "description": "in Vietnamese"}}}}
+SCHEMAS["mission_check"] = {"type": "object", "required": ["done"], "properties": {
+    "done": {"type": "array", "items": {"type": "string"}, "description": "ids of the goals the learner has achieved"}}}
+SCHEMAS["scenario_generate"] = {"type": "object", "required": ["scene", "character", "goals", "target_phrases", "opening"],
+    "properties": {
+        "scene": {"type": "string", "description": "2 sentences in Vietnamese describing the situation, addressed to the learner"},
+        "character": {"type": "object", "required": ["name", "role", "personality", "wants"], "properties": {
+            "name": {"type": "string"}, "role": {"type": "string", "description": "English job title"},
+            "personality": {"type": "string", "description": "in Vietnamese"},
+            "wants": {"type": "string", "description": "what the character wants, in Vietnamese"}}},
+        "goals": {"type": "array", "items": {"type": "object", "required": ["text", "hidden"], "properties": {
+            "text": {"type": "string", "description": "what the learner must achieve, in Vietnamese"},
+            "hidden": {"type": "boolean"},
+            "phrases": {"type": "array", "items": {"type": "string"}, "description": "English phrases that prove the goal"}}}},
+        "target_phrases": {"type": "array", "items": {"type": "string"}},
+        "opening": {"type": "string", "description": "the character's first English line"}}}
+SCHEMAS["sentence_vocab"] = {"type": "object", "required": ["items"], "properties": {
+    "items": {"type": "array", "items": {"type": "object", "required": ["term", "meaning_vi", "pos", "kind"], "properties": {
+        "term": {"type": "string", "description": "the word or phrase copied exactly from the sentence"},
+        "ipa": {"type": "string", "description": "IPA only if certain, otherwise an empty string"},
+        "pos": {"type": "string", "description": "part of speech, e.g. noun, verb, adjective, phrasal verb, idiom"},
+        "meaning_vi": {"type": "string", "description": "Vietnamese meaning in this sentence"},
+        "kind": {"type": "string", "enum": ["word", "phrase"]}}}}}}
+EMPTY_OK = {"mission_check"}   # an empty list is a legitimate answer here
 
 
 def _text(value: Any, limit: int = MAX_TEXT) -> str:
@@ -324,18 +364,106 @@ def build_messages(task: str, data: Dict[str, Any]) -> List[dict]:
         listing = "\n".join(f"{n}. " + json.dumps(x, ensure_ascii=False)[:300] for n, x in enumerate(sessions[:21]) if isinstance(x, dict))
         user = (f"Learner profile:\n{_text(data.get('context'), 3000) or '(none)'}\n\nLast week (JSON):\n"
                 f"{json.dumps(data.get('last_week'), ensure_ascii=False)[:3000]}\n\nCurrent week template:\n{listing}")
+    elif task == "speak_help":
+        history = _turns(data.get("history"), 6, 300)
+        if not history:
+            raise TaskError("history is required")
+        level = max(1, min(5, _int(data.get("level"), 3)))
+        scene = _text(data.get("scene"), 400)
+        system = ("You help an English learner who is stuck in a spoken conversation. Suggest exactly 3 different things "
+                  "they could say next as a reply to the last message: for example agree, ask a follow-up question, and "
+                  "politely disagree or add a detail. Each suggestion is ONE natural English sentence of at most 15 words, "
+                  f"at difficulty {level} on a 1 (very simple words) to 5 (advanced) scale, spoken style, no quotes. "
+                  "'vi' is its natural Vietnamese translation. Never use Chinese, Japanese or Korean characters.")
+        user = (f"Situation: {scene}\n" if scene else "") + "Conversation so far:\n" + _dialogue(history)
+    elif task == "session_report":
+        transcript = _turns(data.get("transcript"), 60, 500)
+        if not any(t["role"] == "user" for t in transcript):
+            raise TaskError("transcript is required")
+        kind = _text(data.get("kind"), 12) or "talk"
+        level = max(1, min(5, _int(data.get("level"), 3)))
+        system = ("You are an English teacher writing a short report on a spoken practice session. Score the LEARNER only, "
+                  "each from 0 to 5 (integers): fluency (smooth, connected speech), grammar, vocabulary"
+                  + (", argument (clear reasons, answers the counter-arguments)" if kind == "debate" else "")
+                  + ". Be fair, 3 is average for the learner's level. 'mistakes' are at most 5 real errors the learner made: "
+                  "'original' must be copied EXACTLY, word for word, from the learner's lines; 'better' is the corrected "
+                  "phrase; 'note' is at most 12 words in Vietnamese. 'phrases' are at most 4 useful English phrases for the "
+                  "learner to learn (from the AI's lines or better wording), each with a Vietnamese meaning in 'vi'. 'tips' "
+                  "are at most 3 short, encouraging Vietnamese sentences with concrete advice. Never use Chinese, Japanese or "
+                  "Korean characters. " + STYLE)
+        parts = [f"Mode: {kind}. Learner level: {level}/5."]
+        if data.get("stance"):
+            parts.append("Debate stance: " + json.dumps(data["stance"], ensure_ascii=False)[:300])
+        goals = [g for g in (data.get("goals") or []) if isinstance(g, dict)][:6]
+        if goals:
+            parts.append("Goals: " + "; ".join(f"{_text(g.get('text'), 100)} ({'done' if g.get('done') else 'not done'})" for g in goals))
+        if isinstance(data.get("fluency"), dict):
+            parts.append("Measured fluency: " + json.dumps(data["fluency"], ensure_ascii=False)[:300])
+        sounds = [x for x in (data.get("weak_sounds") or []) if isinstance(x, dict)][:5]
+        if sounds:
+            parts.append("Weak sounds: " + ", ".join(_text(x.get("phoneme"), 8) for x in sounds))
+        user = "\n".join(parts) + "\n\nTranscript:\n" + _dialogue(transcript, 6000)
+    elif task == "mission_check":
+        goals = [g for g in (data.get("goals") or []) if isinstance(g, dict) and _text(g.get("id"), 20) and _text(g.get("text"), 200)][:6]
+        turns = _turns(data.get("last_turns"), 4, 400)
+        if not goals or not turns:
+            raise TaskError("goals and last_turns are required")
+        system = ("You judge whether an English learner has achieved their goals in a role-play. A goal is done only if the "
+                  "learner's own words clearly accomplish it (asking, requesting, explaining, as the goal says), not if only "
+                  "the other person mentions it. Return in 'done' the ids of the goals that are clearly achieved, and an "
+                  "empty list if none. Use only the ids given.")
+        user = ("Goals:\n" + "\n".join(f"{_text(g.get('id'), 20)}: {_text(g.get('text'), 200)}" for g in goals)
+                + "\n\nLast turns:\n" + _dialogue(turns))
+    elif task == "scenario_generate":
+        topic = _text(data.get("topic"), 200)
+        if not topic:
+            raise TaskError("topic is required")
+        level = max(1, min(5, _int(data.get("level"), 3)))
+        phrases = [_text(p, 60) for p in (data.get("phrases") or []) if isinstance(p, str) and _text(p, 60)][:3]
+        system = ("You design a short spoken role-play for a Vietnamese TOEIC learner to practise English. Give: 'scene' (2 "
+                  "sentences in Vietnamese saying where the learner is and what they need); 'character' (the English-speaking "
+                  "person the AI plays: English first name and job title in 'name' and 'role', Vietnamese 'personality' and "
+                  "'wants'); 'goals' (exactly 3 things the learner must achieve in the conversation, each a short Vietnamese "
+                  "sentence; exactly ONE has hidden=true: a surprise goal that comes up during the scene; give 2-3 English "
+                  "'phrases' that would prove it for the first goal when a fixed phrase fits, otherwise an empty list); "
+                  "'target_phrases' (exactly 3 useful English expressions for this situation); 'opening' (the character's "
+                  f"first English line, one or two short sentences). Difficulty {level} on a 1 (basic) to 5 (advanced) scale. "
+                  "Never use Chinese, Japanese or Korean characters.")
+        user = f"Topic: {topic}" + (f"\nExpressions to include in target_phrases: {', '.join(phrases)}" if phrases else "")
+    elif task == "sentence_vocab":
+        sentence = _text(data.get("text"), 400)
+        if not sentence:
+            raise TaskError("text is required")
+        level = _text(data.get("level"), 20) or "intermediate (TOEIC 550-750)"
+        system = ("You pick vocabulary for a Vietnamese TOEIC learner to study from one English sentence. Choose 1 to 3 "
+                  "words or phrases worth learning at the learner's level; skip very easy words (the, is, go, good, and so on). "
+                  "For each: 'term' copied EXACTLY as written in the sentence (same spelling and word order); 'meaning_vi' the "
+                  "Vietnamese meaning in THIS sentence; 'ipa' the IPA only if you are sure, otherwise an empty string; 'pos' the "
+                  "part of speech in English (noun, verb, adjective, adverb, phrasal verb, idiom...); 'kind' is 'word' for a "
+                  "single word and 'phrase' for several words. Never use Chinese, Japanese or Korean characters.")
+        user = f"Learner level: {level}\nSentence: {sentence}"
     else:
         raise TaskError(f"unknown task: {task}")
     if task == "flashcards":
         user += "\n\nViết point, rule và example_vi bằng tiếng Việt; chỉ example_en bằng tiếng Anh."
-    elif task.startswith("studio_") or task == "moderate":
+    elif task.startswith("studio_") or task in ("moderate", "mission_check"):
         pass
+    elif task == "sentence_vocab":
+        user += "\n\nmeaning_vi bằng tiếng Việt; term, ipa và pos giữ tiếng Anh."
+    elif task == "speak_help":
+        user += "\n\nChỉ trường vi bằng tiếng Việt; en bằng tiếng Anh."
+    elif task == "session_report":
+        user += "\n\nNote, phrases[].vi và tips viết bằng tiếng Việt; original, better và en giữ tiếng Anh."
+    elif task == "scenario_generate":
+        user += ("\n\nscene, personality, wants và goals[].text bằng tiếng Việt; name, role, phrases, target_phrases "
+                 "và opening bằng tiếng Anh.")
     elif task in ("grade_writing", "grade_speaking"):
         user += "\n\nPhần summary, note và tip viết bằng tiếng Việt; corrections và improved giữ tiếng Anh."
     elif task == "word":
         user += "\n\nGiải nghĩa bằng tiếng Việt; chỉ definition_en, ví dụ en và synonyms bằng tiếng Anh."
     elif not (task == "translate" and data.get("target") == "en"):
         user += REMINDER
+    system += COMPACT_JSON
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
@@ -349,9 +477,61 @@ def _clean(value: Any) -> Any:
     return value
 
 
+def repair_truncated_json(text: str) -> str:
+    """Close a JSON document that was cut short: keep everything up to the last complete {...} or [...] and close what
+    is still open. Items that lost their tail are dropped later by the per-task cleaning."""
+    stack: List[str] = []
+    in_string = escaped = False
+    best = None   # (position, openers still open after that closer)
+    first_array = None   # fallback when nothing was completed: an empty version of the first list
+    for i, ch in enumerate(text):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+        elif ch in "{[":
+            stack.append(ch)
+            if ch == "[" and first_array is None:
+                first_array = (i, "".join(stack))
+        elif ch in "}]" and stack:
+            stack.pop()
+            best = (i, "".join(stack))
+    if best is None:
+        best = first_array
+    if best is None:
+        return text
+    position, openers = best
+    return text[:position + 1] + "".join("}" if o == "{" else "]" for o in reversed(openers))
+
+
+def extract_json(raw: str) -> str:
+    """Models on some runtimes (MLX) wrap the object in code fences or stray characters, or get cut off: keep the
+    outermost {...} and, when it does not parse, repair a truncated tail."""
+    text = (raw or "").strip()
+    start, end = text.find("{"), text.rfind("}")
+    candidate = text[start:end + 1] if 0 <= start < end else text
+    try:
+        json.loads(candidate)
+        return candidate
+    except json.JSONDecodeError:
+        if start < 0:
+            return candidate
+        repaired = repair_truncated_json(text[start:])
+        try:
+            json.loads(repaired)
+            return repaired
+        except json.JSONDecodeError:
+            return candidate
+
+
 def parse_result(task: str, raw: str) -> Dict[str, Any]:
     try:
-        data = json.loads(raw)
+        data = json.loads(extract_json(raw))
     except json.JSONDecodeError as exc:
         raise TaskError("the model did not return valid JSON") from exc
     if not isinstance(data, dict):
@@ -359,8 +539,10 @@ def parse_result(task: str, raw: str) -> Dict[str, Any]:
     allowed = SCHEMAS[task]["properties"]
     out = {k: _clean(v) for k, v in data.items() if k in allowed}
     required = MAIN_FIELD.get(task) or SCHEMAS[task]["required"][0]
-    if not out.get(required):
+    if not out.get(required) and task not in EMPTY_OK:
         raise TaskError(f"the model returned no {required}")
+    if task in EMPTY_OK:
+        out.setdefault(required, [])
     return out
 
 
@@ -541,9 +723,147 @@ def clean_changes(items: Any, count: int) -> List[Dict[str, Any]]:
             break
     return out
 
+def _turns(items: Any, limit: int, size: int) -> List[Dict[str, str]]:
+    """Last `limit` {role, content} messages with an allowed role and non-empty text."""
+    out = []
+    for it in items if isinstance(items, list) else []:
+        if isinstance(it, dict) and it.get("role") in ("user", "assistant") and _text(it.get("content"), size):
+            out.append({"role": it["role"], "content": _text(it.get("content"), size)})
+    return out[-limit:]
+
+
+def _dialogue(turns: List[Dict[str, str]], budget: int = 3000) -> str:
+    """'LEARNER: ... / AI: ...' lines, newest kept when the text must be trimmed."""
+    lines = [f"{'LEARNER' if t['role'] == 'user' else 'AI'}: {t['content']}" for t in turns]
+    kept, total = [], 0
+    for line in reversed(lines):
+        total += len(line) + 1
+        if total > budget and kept:
+            break
+        kept.append(line)
+    return "\n".join(reversed(kept))
+
+
+def clean_suggestions(items: Any, limit: int = 3) -> List[Dict[str, str]]:
+    """English line plus its Vietnamese translation; an entry missing either, or in the wrong language, is dropped."""
+    out, seen = [], set()
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict):
+            continue
+        en, vi = _text(it.get("en"), 200), _text(it.get("vi"), 200)
+        if en and vi and not is_vietnamese(en) and is_vietnamese(vi) and en.lower() not in seen:
+            seen.add(en.lower())
+            out.append({"en": en, "vi": vi})
+    return out[:limit]
+
+
+def clean_vocab(items: Any, sentence: str, limit: int = 3) -> List[Dict[str, str]]:
+    """Keep only terms that really occur in the sentence (case-insensitive), with a Vietnamese meaning; dedupe; max 3."""
+    haystack = " " + re.sub(r"[^\w']+", " ", sentence.lower()).strip() + " "
+    out, seen = [], set()
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict):
+            continue
+        term, meaning = _text(it.get("term"), 60), _text(it.get("meaning_vi"), 200)
+        key = re.sub(r"[^\w']+", " ", term.lower()).strip()
+        if not key or not meaning or key in seen or f" {key} " not in haystack:
+            continue
+        seen.add(key)
+        kind = it.get("kind") if it.get("kind") in ("word", "phrase") else ("phrase" if " " in key else "word")
+        out.append({"term": term, "ipa": _text(it.get("ipa"), 60), "pos": _text(it.get("pos"), 30),
+                    "meaning_vi": meaning, "kind": kind})
+    return out[:limit]
+
+
+def _score(value: Any):
+    try:
+        return min(5, max(0, int(round(float(value)))))
+    except (TypeError, ValueError):
+        return None
+
+
+def clean_report(result: Dict[str, Any], data: Dict[str, Any]) -> Dict[str, Any]:
+    raw_scores = result.get("scores") if isinstance(result.get("scores"), dict) else {}
+    scores = {name: _score(raw_scores.get(name)) for name in ("fluency", "grammar", "vocabulary", "pronunciation", "argument")}
+    if data.get("kind") != "debate":
+        scores["argument"] = None
+    learner = " ".join(t["content"] for t in _turns(data.get("transcript"), 60, 500) if t["role"] == "user")
+    tips = [_text(t, 200) for t in result.get("tips", []) if isinstance(t, str) and is_vietnamese(t)][:3]
+    return {"scores": scores, "mistakes": real_corrections(result.get("mistakes"), learner, 5),
+            "phrases": clean_suggestions(result.get("phrases"), 5), "tips": tips}
+
+
+_JUNK = re.compile(r'\\?"|[{}*\n]|\u200b')
+
+
+def spoken_line(text: str, sentences: int = 2, limit: int = 240) -> str:
+    """A line the AI will say aloud. Constrained decoding sometimes runs on after the real text and leaks JSON or
+    commentary into the string (seen on the opening line), so cut at the first sign of that and keep a few sentences."""
+    cut = _JUNK.search(text or "")
+    text = (text[:cut.start()] if cut else text or "").strip()
+    parts = re.findall(r"[^.!?]+[.!?]+|[^.!?]+$", text)
+    return "".join(parts[:sentences]).strip()[:limit]
+
+
+def clean_scenario(result: Dict[str, Any], data: Dict[str, Any]) -> Dict[str, Any]:
+    scene = _text(result.get("scene"), 500)
+    if not is_vietnamese(scene):
+        raise TaskError("the scene is not in Vietnamese")
+    opening = spoken_line(_text(result.get("opening"), 600))
+    if not opening or is_vietnamese(opening):
+        raise TaskError("the opening is not in English")
+    ch = result.get("character") if isinstance(result.get("character"), dict) else {}
+    character = {k: _text(ch.get(k), 120) for k in ("name", "role", "personality", "wants")}
+    if not (character["name"] and character["role"]):
+        raise TaskError("the character is incomplete")
+    goals = []
+    for g in result.get("goals") if isinstance(result.get("goals"), list) else []:
+        text = _text(g.get("text"), 200) if isinstance(g, dict) else ""
+        if not text or not is_vietnamese(text):
+            continue                          # a goal the learner cannot read is worse than none
+        phrases = [_text(p, 60).lower().rstrip(".\u2026 ") for p in (g.get("phrases") or []) if isinstance(p, str) and _text(p, 60)
+                   and not is_vietnamese(p)][:3]
+        goals.append({"text": text, "hidden": bool(g.get("hidden")), "phrases": phrases})
+    if len(goals) < 3:
+        raise TaskError("the model returned fewer than 3 usable goals")
+    goals = goals[:3]
+    flagged = [i for i, g in enumerate(goals) if g["hidden"]]
+    hidden_index = flagged[0] if flagged else 2
+    out_goals = []
+    for i, g in enumerate(goals):
+        item = {"id": f"g{i + 1}", "text": g["text"], "hidden": i == hidden_index}
+        if g["phrases"] and not item["hidden"]:
+            item["phrases"] = g["phrases"]
+        out_goals.append(item)
+    targets: List[str] = []
+    for p in list(result.get("target_phrases") or []) + list(data.get("phrases") or []):
+        p = _text(p, 60).rstrip(".\u2026 ")
+        if p and not is_vietnamese(p) and p.lower() not in [t.lower() for t in targets]:
+            targets.append(p)
+    if len(targets) < 3:
+        raise TaskError("the model returned fewer than 3 target phrases")
+    return {"scene": scene, "character": character, "goals": out_goals, "target_phrases": targets[:3], "opening": opening}
+
 
 def _finish(task: str, data: Dict[str, Any], raw: str) -> Dict[str, Any]:
     result = parse_result(task, raw)
+    if task == "speak_help":
+        suggestions = clean_suggestions(result["suggestions"])
+        if len(suggestions) < 3:
+            raise TaskError("the model returned fewer than 3 usable suggestions")
+        return {"suggestions": suggestions}
+    if task == "sentence_vocab":
+        items = clean_vocab(result["items"], _text(data.get("text"), 400))
+        if not items:
+            raise TaskError("the model returned no usable vocabulary")
+        return {"items": items}
+    if task == "session_report":
+        return clean_report(result, data)
+    if task == "mission_check":
+        ids = {_text(g.get("id"), 20) for g in (data.get("goals") or []) if isinstance(g, dict)}
+        return {"done": [i for i in dict.fromkeys(str(x) for x in result.get("done", [])) if i in ids]}
+    if task == "scenario_generate":
+        return clean_scenario(result, data)
     if task == "study_plan":
         sessions = clean_sessions(result["sessions"])
         if not sessions:
@@ -557,7 +877,8 @@ def _finish(task: str, data: Dict[str, Any], raw: str) -> Dict[str, Any]:
     if task == "studio_enrich":
         return {"items": clean_enrich(result["items"], [it for it in (data.get("items") or []) if isinstance(it, dict)][:12])}
     if task == "studio_questions":
-        return {"questions": clean_questions(result["questions"])}
+        wanted = max(1, min(6, int(data.get("count") or 3)))
+        return {"questions": clean_questions(result["questions"])[:wanted]}
     if task == "studio_verify":
         return {"answers": [{"i": int(a["i"]), "answer": str(a["answer"]).upper()} for a in result["answers"]
                             if isinstance(a, dict) and str(a.get("i", "")).lstrip("-").isdigit()]}
@@ -605,13 +926,44 @@ async def generate_verified_questions(llm, data: Dict[str, Any]) -> Dict[str, An
     return {"questions": kept, "discarded": len(questions) - len(kept)}
 
 
-LONG_TASKS = {"study_plan": {"timeout": 420, "num_predict": 3000}, "plan_adjust": {"timeout": 300, "num_predict": 2000}}
+# Every JSON task gets an output cap: a runtime that fails to stop after the closing brace (seen on MLX) must not
+# generate until the context is full. Plan tasks produce long output and get a longer time budget too.
+DEFAULT_OPTIONS = {"num_predict": 1800}
+TASK_OPTIONS = {
+    "study_plan": {"timeout": 420, "num_predict": 3000},
+    "plan_adjust": {"timeout": 300, "num_predict": 2000},
+    "translate": {"num_predict": 900},
+    "moderate": {"num_predict": 200},
+    "studio_verify": {"num_predict": 600},
+    "studio_questions": {"num_predict": 2800},
+    "speak_help": {"num_predict": 400},
+    "sentence_vocab": {"num_predict": 400},
+    "mission_check": {"num_predict": 150},
+    "session_report": {"num_predict": 1200, "timeout": 120},
+    "scenario_generate": {"num_predict": 900},
+}
+
+
+def task_options(task: str, data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    options = {**DEFAULT_OPTIONS, **TASK_OPTIONS.get(task, {})}
+    if task == "studio_questions":
+        # A question with its Vietnamese explanation is about 250 tokens; cap by how many were asked for so a
+        # degenerate generation is cut after ~20 s instead of running to the general limit.
+        count = max(1, min(6, int((data or {}).get("count") or 3)))
+        options["num_predict"] = 400 + 300 * count
+    return options
 
 
 async def run_task(llm, task: str, data: Dict[str, Any]) -> Dict[str, Any]:
     messages = build_messages(task, data)
-    raw = await llm.complete(messages, json_schema=SCHEMAS[task], temperature=0.2, **LONG_TASKS.get(task, {}))
-    result = _finish(task, data, raw)
+    options = task_options(task, data)
+    raw = await llm.complete(messages, json_schema=SCHEMAS[task], temperature=0.2, **options)
+    try:
+        result = _finish(task, data, raw)
+    except TaskError:
+        # Truncated or unparseable output: one more try with a little more randomness before giving up.
+        raw = await llm.complete(messages, json_schema=SCHEMAS[task], temperature=0.4, **options)
+        result = _finish(task, data, raw)
     if task == "flashcards":
         # The model sometimes explains in English; cards are dropped for that, so ask again for the missing ones.
         wanted = [q for q in (data.get("questions") or []) if isinstance(q, dict) and _text(q.get("question"), 500)][:8]
@@ -622,7 +974,7 @@ async def run_task(llm, task: str, data: Dict[str, Any]) -> Dict[str, Any]:
                 break
             try:
                 more = _finish(task, {"questions": missing}, await llm.complete(
-                    build_messages(task, {"questions": missing}), json_schema=SCHEMAS[task], temperature=0.4 + 0.2 * attempt))
+                    build_messages(task, {"questions": missing}), json_schema=SCHEMAS[task], temperature=0.4 + 0.2 * attempt, **options))
                 result["cards"] += more["cards"]
             except TaskError:
                 pass
@@ -630,7 +982,7 @@ async def run_task(llm, task: str, data: Dict[str, Any]) -> Dict[str, Any]:
     if task in SCORE_FIELDS and not result["corrections"] and result.get("grammar", 5) <= 3:
         # A low grammar score with nothing to point at is the model skipping the job; ask once more.
         try:
-            again = _finish(task, data, await llm.complete(messages, json_schema=SCHEMAS[task], temperature=0.5))
+            again = _finish(task, data, await llm.complete(messages, json_schema=SCHEMAS[task], temperature=0.5, **options))
             if again["corrections"]:
                 result["corrections"] = again["corrections"]
         except TaskError:

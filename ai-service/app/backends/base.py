@@ -29,6 +29,8 @@ class STTResult:
     # A hint that a word may have been mispronounced or unclear, never proof.
     uncertain_words: List[tuple] = field(default_factory=list)
     clarity: Optional[float] = None   # mean word probability, None when not measured
+    # [{'word','start','end'}] seconds, only when word_confidence was asked for (Whisper computes them anyway).
+    words: List[dict] = field(default_factory=list)
 
 
 class LLMBackend(ABC):
@@ -71,6 +73,10 @@ class TTSBackend(ABC):
     @abstractmethod
     def synthesize(self, text: str, lang: str, voice: str = "", speed: float = 1.0) -> AsyncIterator[bytes]:
         """Yield PCM16 mono chunks at OUTPUT_SAMPLE_RATE."""
+
+    def owns_voice(self, voice: str) -> bool:
+        """True when this engine has a custom voice of that name (it then speaks any language in that voice)."""
+        return False
 
     async def warmup(self) -> None:
         return None

@@ -26,7 +26,9 @@ def sentences_from_words(words: List[Dict], max_seconds: float = 14.0, max_words
         if current:
             text = _clean("".join(w["word"] if w["word"].startswith(" ") else " " + w["word"] for w in current))
             if text:
-                segments.append({"start": round(float(current[0]["start"]), 2), "end": round(float(current[-1]["end"]), 2), "text": text})
+                segments.append({"start": round(float(current[0]["start"]), 2), "end": round(float(current[-1]["end"]), 2), "text": text,
+                                 "words": [{"word": _clean(w["word"]), "start": round(float(w["start"]), 3), "end": round(float(w["end"]), 3)}
+                                           for w in current if _clean(w["word"])]})
             current.clear()
 
     for index, word in enumerate(words):
@@ -45,7 +47,8 @@ def sentences_from_words(words: List[Dict], max_seconds: float = 14.0, max_words
     for segment in segments:
         if merged and (segment["end"] - segment["start"] < min_seconds or merged[-1]["end"] - merged[-1]["start"] < min_seconds) \
                 and segment["end"] - merged[-1]["start"] <= max_seconds * 1.3:
-            merged[-1] = {"start": merged[-1]["start"], "end": segment["end"], "text": f"{merged[-1]['text']} {segment['text']}"}
+            merged[-1] = {"start": merged[-1]["start"], "end": segment["end"], "text": f"{merged[-1]['text']} {segment['text']}",
+                         "words": merged[-1]["words"] + segment["words"]}
         else:
             merged.append(segment)
     return merged

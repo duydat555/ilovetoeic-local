@@ -24,10 +24,12 @@ def _build_llm(cfg: dict) -> LLMBackend:
     if kind == "fake":
         return FakeLLM()
     if kind == "ollama":
-        return OllamaLLM(base_url=cfg.get("base_url", "http://127.0.0.1:11434"), model=cfg.get("model", "qwen3:14b"),
+        return OllamaLLM(base_url=cfg.get("base_url", "http://127.0.0.1:11434"), model=cfg.get("model", "gemma4:26b-mlx"),
                          keep_alive=cfg.get("keep_alive", "30m"), num_ctx=int(cfg.get("num_ctx", 4096)),
                          temperature=float(cfg.get("temperature", 0.6)),
-                         embed_model=cfg.get("embed_model", "bge-m3"))
+                         embed_model=cfg.get("embed_model", "bge-m3"),
+                         structured_min_temperature=float(cfg.get("structured_min_temperature", 0.0)),
+                         sampling={k: cfg[k] for k in ("top_p", "top_k", "repeat_penalty") if k in cfg})
     raise BackendUnavailable(f"Unknown llm backend {kind!r}")
 
 
@@ -52,7 +54,8 @@ def _build_tts_engine(cfg: dict) -> TTSBackend:
     if kind == "vieneu":
         from .vieneu_tts import VieNeuTTS
         return VieNeuTTS(model_dir=_model_path(cfg["model_dir"]), codec_dir=_model_path(cfg["codec_dir"]),
-                         voice=cfg.get("voice", "Hải Đăng"))
+                         voice=cfg.get("voice", "Hải Đăng"),
+                         voices_dir=_model_path(cfg["voices_dir"]) if cfg.get("voices_dir") else None)
     if kind == "piper":
         from .piper_tts import PiperTTS
         return PiperTTS(model_path=_model_path(cfg["model_path"]))
@@ -73,7 +76,8 @@ def _build_tts(tts_cfg: dict) -> TTSBackend:
     if len(languages) == 1:
         return _build_tts_engine(next(iter(languages.values())))
     from .routing_tts import RoutingTTS
-    return RoutingTTS({lang: _build_tts_engine(cfg) for lang, cfg in languages.items()})
+    return RoutingTTS({lang: _build_tts_engine(cfg) for lang, cfg in languages.items()},
+                      default_voice=str(tts_cfg.get("default_voice") or ""))
 
 
 def build_backends(settings: Settings) -> Backends:

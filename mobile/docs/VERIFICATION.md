@@ -183,3 +183,9 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test` (59 suites / 538 tests) 
 
 - Overview showed "47 giờ 14.0999999999909 phút" because the server sums seconds into fractional minutes and the screens only did integer maths on them. New `features/format-duration.ts` (`formatMinutes`, `wholeMinutes`) rounds first and is used by the Overview weekly card and `/study-today`. The weekly-card header now wraps (`flexWrap`, `flexShrink`) so "/ goal" cannot overflow the card.
 - Verified on iPhone 13 simulator (`overview-duration-fix.png`): "47 giờ 37 phút / 3 giờ 30 phút" on one line. Jest 63 suites / 557 tests, lint and typecheck clean. Android not run.
+
+## 2026-12-13 — Back control moved to the header
+
+- The centred "‹ Luyện tập" link/button (full-page screens, Practice levels, Notebook, two Grammar steps) is replaced by a top-left back pill inside the hero header (`HeaderBack`; `PageScreen` header 230pt, `TabScreen back` header 236pt). Grammar's in-page steps use a left-aligned `BackLink`.
+- Verified on iPhone 13 simulator (`back-levels/prediction/notifications/notebook.png`). Jest 64 suites / 561 tests, lint and typecheck clean. Not opened on a device: Community, Activity, Skills (same `PageScreen`), the Grammar steps, Android.
+- Metro showed a Reanimated "opacity may be overwritten by a layout animation" warning; it comes from existing entrance animations, not this change.

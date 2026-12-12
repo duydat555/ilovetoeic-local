@@ -1,15 +1,9 @@
 import React from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { PressableScale as Pressable, ScreenEnter } from "./motion";
-import { router } from "expo-router";
-import {
-  ChevronLeft,
-  ChevronRight,
-  TriangleAlert,
-  WifiOff,
-} from "lucide-react-native";
+import { ChevronRight, TriangleAlert, WifiOff } from "lucide-react-native";
 import { PrimaryButton } from "./figma-ui";
-import { tint } from "./dash";
+import { HeaderBack, tint } from "./dash";
 import { colors, fonts, radius } from "../core/theme";
 
 const rounded = fonts.bold;
@@ -62,7 +56,7 @@ export function SheetBody({
   );
 }
 
-/** Figma full page: 152pt gradient header, white sheet, centred "‹ Tổng quan" link. */
+/** Full page: gradient header with a top-left back pill, then a white sheet. */
 export function PageScreen({
   title,
   subtitle,
@@ -82,16 +76,18 @@ export function PageScreen({
     >
       <View
         style={{
-          height: 192,
+          height: 230,
           paddingHorizontal: 20,
-          paddingTop: 62,
+          paddingTop: 56,
           experimental_backgroundImage: `linear-gradient(to right, ${colors.hero}, ${tint.heroEnd})`,
           backgroundColor: colors.hero,
         }}
       >
+        <HeaderBack label={back} />
         <Text
           accessibilityRole="header"
           style={{
+            marginTop: 6,
             fontFamily: rounded,
             fontSize: 28,
             lineHeight: 36,
@@ -120,35 +116,12 @@ export function PageScreen({
           borderTopRightRadius: radius.sheet,
           borderCurve: "continuous",
           paddingHorizontal: 20,
-          paddingTop: 12,
+          paddingTop: 24,
           gap: 20,
           alignItems: "center",
         }}
       >
         <ScreenEnter style={{ width: "100%", maxWidth: 560, gap: 20 }}>
-          <Pressable
-            accessibilityRole="link"
-            onPress={() =>
-              router.canGoBack() ? router.back() : router.replace("/(tabs)")
-            }
-            style={{
-              flexDirection: "row",
-              alignSelf: "center",
-              alignItems: "center",
-              minHeight: 44,
-            }}
-          >
-            <ChevronLeft color={colors.navy} size={18} />
-            <Text
-              style={{
-                fontFamily: fonts.medium,
-                fontSize: 17,
-                color: colors.navy,
-              }}
-            >
-              {back}
-            </Text>
-          </Pressable>
           {children}
         </ScreenEnter>
       </View>

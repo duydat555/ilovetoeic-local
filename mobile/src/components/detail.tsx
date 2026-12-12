@@ -13,6 +13,7 @@ import {
 import { PressableScale as Pressable } from "./motion";
 import { featureForPath, useFeatureFlags } from "../core/features";
 import { Stack, router, usePathname } from "expo-router";
+import { ChevronLeft } from "lucide-react-native";
 import { useSession } from "../core/session";
 import { colors, fonts } from "../core/theme";
 import {
@@ -200,6 +201,38 @@ export function Chips<T extends string | number>({
         </Pressable>
       ))}
     </View>
+  );
+}
+/** In-page "back one level" link: left aligned, 44pt tall, no filled button. */
+export function BackLink({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Quay lại ${label}`}
+      hitSlop={{ top: 4, bottom: 4, left: 8, right: 8 }}
+      onPress={onPress}
+      style={{
+        alignSelf: "flex-start",
+        flexDirection: "row",
+        alignItems: "center",
+        minHeight: 44,
+        marginLeft: -6,
+        paddingRight: 12,
+      }}
+    >
+      <ChevronLeft color={colors.navy} size={20} />
+      <Text
+        style={{ fontFamily: fonts.medium, fontSize: 15, color: colors.navy }}
+      >
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 export function Row({

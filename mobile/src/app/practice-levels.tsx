@@ -14,10 +14,7 @@ import { useSession } from "../core/session";
 import { useFeatureFlags } from "../core/features";
 import { learningApi } from "../services/learning";
 import { aiLearning } from "../services/ai-learning";
-import {
-  practiceProgress,
-  wrongCounts,
-} from "../services/practice-progress";
+import { practiceProgress, wrongCounts } from "../services/practice-progress";
 import { levelAttempt } from "../features/practice";
 /** Web default: every Part starts at Level 3 (Trung bình). */
 const DEFAULT_LEVEL = 3;
@@ -91,9 +88,9 @@ export default function PracticeLevels() {
       title="Luyện theo Level"
       subtitle="Chọn độ khó phù hợp, vững từng Part"
       avatarUri={user?.avatar}
+      back="Luyện tập"
     >
       <Block>
-        <TextButton title="‹ Luyện tập" onPress={() => router.back()} />
         {flags.loading ? (
           <BoneyardSkeleton />
         ) : !flags.allowed("mock_test") ? (

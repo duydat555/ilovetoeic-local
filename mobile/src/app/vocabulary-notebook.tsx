@@ -147,6 +147,7 @@ export default function Notebook() {
         title={topic?.name || "Sổ tay"}
         subtitle="Không gian từ vựng của bạn"
         avatarUri={user?.avatar}
+        back="Từ vựng"
       >
         <FlatList
           keyboardShouldPersistTaps="handled"
@@ -181,14 +182,6 @@ export default function Notebook() {
           )}
           ListHeaderComponent={
             <View style={{ gap: 14 }}>
-              <TextButton
-                title="Quay lại"
-                onPress={() =>
-                  router.canGoBack()
-                    ? router.back()
-                    : router.replace("/(tabs)/vocabulary")
-                }
-              />
               {!user ? (
                 <PrimaryButton
                   title="Đăng nhập để mở sổ tay"

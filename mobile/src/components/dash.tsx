@@ -12,7 +12,13 @@ import { Image } from "expo-image";
 import Svg, { Circle, Polyline } from "react-native-svg";
 import * as ExpoRouter from "expo-router";
 import { QueryClientContext, useQuery } from "@tanstack/react-query";
-import { Bell, ChevronRight, Search, UserRound } from "lucide-react-native";
+import {
+  Bell,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  UserRound,
+} from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
 import { colors, fonts, radius } from "../core/theme";
 import { api } from "../core/api";
@@ -67,6 +73,48 @@ function Text({ style, ...props }: TextProps) {
   );
 }
 
+/**
+ * Back control for the hero header: top-left, translucent pill with a chevron
+ * and the previous screen's name. 44pt touch target; falls back to the tabs
+ * when there is nothing to go back to (deep link / cold start).
+ */
+export function HeaderBack({
+  label,
+  fallback = "/(tabs)",
+}: {
+  label: string;
+  fallback?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Quay lại ${label}`}
+      hitSlop={{ top: 4, bottom: 4, left: 8, right: 8 }}
+      onPress={() =>
+        router.canGoBack() ? router.back() : router.replace(fallback as never)
+      }
+      style={{
+        alignSelf: "flex-start",
+        flexDirection: "row",
+        alignItems: "center",
+        minHeight: 44,
+        paddingLeft: 8,
+        paddingRight: 14,
+        borderRadius: 22,
+        backgroundColor: "rgba(255,255,255,0.16)",
+      }}
+    >
+      <ChevronLeft color="white" size={20} />
+      <Text
+        numberOfLines={1}
+        style={{ fontFamily: fonts.medium, fontSize: 15, color: "white" }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 /** Figma App Header (192pt gradient) + white sheet that overlaps from y=152. */
 export function TabScreen({
   title,
@@ -76,6 +124,7 @@ export function TabScreen({
   onRefresh,
   scroll = true,
   pinnedHeader = false,
+  back,
 }: React.PropsWithChildren<{
   title: string;
   subtitle: string;
@@ -83,12 +132,19 @@ export function TabScreen({
   onRefresh?: () => void;
   scroll?: boolean;
   pinnedHeader?: boolean;
+  /** Name of the previous screen; shows a back pill at the top-left of the header. */
+  back?: string;
 }>) {
   void onRefresh;
   if (pinnedHeader && scroll)
     return (
       <View style={{ flex: 1, backgroundColor: "white" }}>
-        <AppHeader title={title} subtitle={subtitle} avatarUri={avatarUri} />
+        <AppHeader
+          title={title}
+          subtitle={subtitle}
+          avatarUri={avatarUri}
+          back={back}
+        />
         <ScrollView
           contentInsetAdjustmentBehavior="never"
           showsVerticalScrollIndicator={false}
@@ -116,7 +172,12 @@ export function TabScreen({
   if (!scroll)
     return (
       <View style={{ flex: 1, backgroundColor: "white" }}>
-        <AppHeader title={title} subtitle={subtitle} avatarUri={avatarUri} />
+        <AppHeader
+          title={title}
+          subtitle={subtitle}
+          avatarUri={avatarUri}
+          back={back}
+        />
         <View
           style={{
             flex: 1,
@@ -143,7 +204,12 @@ export function TabScreen({
         contentContainerStyle={{ paddingBottom: 130 }}
         bounces
       >
-        <AppHeader title={title} subtitle={subtitle} avatarUri={avatarUri} />
+        <AppHeader
+          title={title}
+          subtitle={subtitle}
+          avatarUri={avatarUri}
+          back={back}
+        />
         <View
           style={{
             marginTop: -40,
@@ -169,21 +235,24 @@ function AppHeader({
   title,
   subtitle,
   avatarUri,
+  back,
 }: {
   title: string;
   subtitle: string;
   avatarUri?: string | null;
+  back?: string;
 }) {
   return (
     <View
       style={{
-        height: 192,
+        height: back ? 236 : 192,
         paddingHorizontal: 20,
-        paddingTop: 60,
+        paddingTop: back ? 56 : 60,
         experimental_backgroundImage: `linear-gradient(to right, ${colors.hero}, ${tint.heroEnd})`,
         backgroundColor: colors.hero,
       }}
     >
+      {!!back && <HeaderBack label={back} />}
       <View style={{ flexDirection: "row", alignItems: "center", height: 56 }}>
         <Text
           accessibilityRole="header"

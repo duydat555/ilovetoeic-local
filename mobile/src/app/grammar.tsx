@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Alert } from "react-native";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { Detail, LoadState, Chips, Row } from "../components/detail";
+import { BackLink, Detail, LoadState, Chips, Row } from "../components/detail";
 import { Button, Card, Copy, Title } from "../components/ui";
 import { colors } from "../core/theme";
 import { errorMessage } from "../core/api";
@@ -49,7 +49,7 @@ function TopicDetail({
   const count = category === "book" ? book : supp;
   return (
     <>
-      <Button title="‹ Tất cả chuyên đề" secondary onPress={onBack} />
+      <BackLink label="Tất cả chuyên đề" onPress={onBack} />
       <Card style={{ gap: 8 }}>
         <Title small>{topic.title_vi}</Title>
         {!!topic.description_vi && <Copy muted>{topic.description_vi}</Copy>}
@@ -108,7 +108,7 @@ function BankDetail({
 }) {
   return (
     <>
-      <Button title="‹ Tất cả kho đề" secondary onPress={onBack} />
+      <BackLink label="Tất cả kho đề" onPress={onBack} />
       <Title small>{bank.set_name}</Title>
       <Row
         title="Cả bộ đề"

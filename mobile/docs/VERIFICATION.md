@@ -178,3 +178,8 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test` (59 suites / 538 tests) 
 - `/word` ("Thêm từ mới" / "Chi tiết từ vựng") is regrouped into four cards (Từ vựng, Nghĩa và cách dùng, Ví dụ, Của riêng bạn). `Field` gained `compact`, `lines` and `containerStyle`, so multiline inputs are 2 lines tall instead of 120pt; Phiên âm and Từ loại sit side by side.
 - The `@expo/ui` `Host`/`Switch` (which stacked the two rows with broken padding) is replaced by `components/toggle.tsx` (`ToggleRow`, `SwitchTrack`): the whole row is the touch target, navy track when on, `colors.trackOff` when off, same look on iOS and Android, honours Reduce Motion. Also used in `/settings`.
 - Verified on iPhone 13 / iOS 27.2 simulator (screenshots `word-redesign-1..3.png`): the layout and both switches toggling by tap. Jest: 62 suites / 553 tests, lint and typecheck clean. Android was not run; the edit form (`/word?id=…`) and `/settings` were not opened on a device.
+
+## 2026-12-13 — Study-time display fix
+
+- Overview showed "47 giờ 14.0999999999909 phút" because the server sums seconds into fractional minutes and the screens only did integer maths on them. New `features/format-duration.ts` (`formatMinutes`, `wholeMinutes`) rounds first and is used by the Overview weekly card and `/study-today`. The weekly-card header now wraps (`flexWrap`, `flexShrink`) so "/ goal" cannot overflow the card.
+- Verified on iPhone 13 simulator (`overview-duration-fix.png`): "47 giờ 37 phút / 3 giờ 30 phút" on one line. Jest 63 suites / 557 tests, lint and typecheck clean. Android not run.

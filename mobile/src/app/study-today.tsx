@@ -8,6 +8,7 @@ import { tint } from "../components/dash";
 import { colors, fonts, radius } from "../core/theme";
 import { useSession } from "../core/session";
 import { studyTimeService } from "../services/progress";
+import { formatMinutes, wholeMinutes } from "../features/format-duration";
 
 /** Figma O-11: today's study time (small sheet). */
 export default function StudyToday() {
@@ -18,11 +19,10 @@ export default function StudyToday() {
     enabled: !!user,
   });
   const d = q.data?.data;
-  const min = d?.todayMinutes ?? 0;
+  const min = wholeMinutes(d?.todayMinutes ?? 0);
   const goal = d?.dailyGoalMinutes ?? 30;
   const ratio = Math.min(1, goal ? min / goal : 0);
-  const text =
-    min >= 60 ? `${Math.floor(min / 60)} giờ ${min % 60} phút` : `${min} phút`;
+  const text = formatMinutes(min);
   return (
     <SheetBody title="Thời gian học hôm nay">
       {!user && (
@@ -50,7 +50,7 @@ export default function StudyToday() {
             }}
           >
             Mục tiêu ngày {goal} phút ·{" "}
-            {min >= goal ? "Đã đạt" : `Còn ${goal - min} phút`}
+            {min >= goal ? "Đã đạt" : `Còn ${formatMinutes(goal - min)}`}
           </Text>
           <View
             style={{

@@ -838,13 +838,21 @@ export function WeeklyChart({
         gap: 12,
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          alignItems: "baseline",
+          columnGap: 6,
+        }}
+      >
         <Text
           style={{
             fontFamily: rounded,
             fontSize: 22,
             lineHeight: 28,
             color: colors.navy,
+            flexShrink: 1,
           }}
         >
           {total}
@@ -854,6 +862,7 @@ export function WeeklyChart({
             fontFamily: fonts.regular,
             fontSize: 15,
             color: colors.textSecondary,
+            flexShrink: 1,
           }}
         >
           / {goal}

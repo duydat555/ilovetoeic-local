@@ -29,6 +29,7 @@ import { useFeatureFlags } from "../../core/features";
 import { api, mediaUrl } from "../../core/api";
 import { useSession } from "../../core/session";
 import { openScreen } from "../../features/navigation";
+import { formatMinutes } from "../../features/format-duration";
 import { gamificationService, studyTimeService } from "../../services/progress";
 import { getWords } from "../../services/vocabulary";
 import { learningApi } from "../../services/learning";
@@ -111,8 +112,7 @@ export default function Dashboard() {
     .sort((a, b) => a.completedAt.localeCompare(b.completedAt))
     .slice(-5)
     .map((a) => a.totalScore as number);
-  const hm = (min: number) =>
-    min >= 60 ? `${Math.floor(min / 60)} giờ ${min % 60} phút` : `${min} phút`;
+  const hm = formatMinutes;
   const goalWeek = (weekly.data?.data.dailyGoalMinutes ?? 0) * 7;
 
   const reviewCount = vocabulary.data?.filter((w) => !w.remembered).length;

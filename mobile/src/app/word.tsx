@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from "react";
-import { Alert } from "react-native";
+import { Alert, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { uuid } from "expo";
-import { Host, Column, Switch } from "@expo/ui";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Detail, LoadState, Field, Chips } from "../components/detail";
 import { Segmented } from "../components/sheet-ui";
 import { Copy, Button } from "../components/ui";
+import { ToggleRow } from "../components/toggle";
+import { colors, fonts } from "../core/theme";
 import {
   DEFAULT_TOPIC,
   findExisting,
@@ -145,127 +146,168 @@ export function WordForm({
     },
   });
   return (
-    <>
-      <Field
-        label="Từ tiếng Anh"
-        value={value.word}
-        maxLength={100}
-        autoCapitalize="none"
-        autoCorrect={false}
-        editable={isNew}
-        onChangeText={(word) => {
-          setNotice("");
-          setValue({ ...value, word });
-        }}
-      />
-      {!isNew && (
-        <Copy small muted>
-          Muốn đổi cách viết, hãy thêm từ mới rồi xóa từ này.
-        </Copy>
-      )}
-      {!!duplicate && (
-        <Copy muted>
-          Từ này đã có trong sổ tay. Khi lưu, nội dung mới được cập nhật vào từ
-          có sẵn; trạng thái đã nhớ, ghi chú và chủ đề của bạn vẫn giữ nguyên.
-        </Copy>
-      )}
-      {isNew && (
-        <Button
-          title={
-            autofill.isPending ? "Đang tra từ điển…" : "Tự điền từ từ điển"
-          }
-          secondary
-          disabled={autofill.isPending || !value.word.trim()}
-          onPress={() => {
+    <View style={{ gap: 14 }}>
+      <Group title="Từ vựng">
+        <Field
+          compact
+          label="Từ tiếng Anh"
+          value={value.word}
+          maxLength={100}
+          autoCapitalize="none"
+          autoCorrect={false}
+          editable={isNew}
+          onChangeText={(word) => {
             setNotice("");
-            autofill.mutate();
+            setValue({ ...value, word });
           }}
         />
-      )}
-      {autofill.error && (
-        <Copy>{lookupError(autofill.error, errorMessage)}</Copy>
-      )}
-      {!!notice && <Copy muted>{notice}</Copy>}
-      <Segmented
-        options={[
-          { key: "US", label: "Giọng Mỹ" },
-          { key: "UK", label: "Giọng Anh" },
-        ]}
-        value={accent}
-        onChange={setAccent}
-      />
-      <Button
-        title="Nghe phát âm"
-        secondary
-        disabled={!value.word.trim()}
-        onPress={() =>
-          playPronunciation(value, accent, () =>
-            Alert.alert(SPEECH_ERROR.title, SPEECH_ERROR.message),
-          )
-        }
-      />
-      <Field
-        label="Phiên âm"
-        value={value.phonetic}
-        onChangeText={(phonetic) => setValue({ ...value, phonetic })}
-      />
-      <Field
-        label="Từ loại"
-        value={value.partOfSpeech}
-        onChangeText={(partOfSpeech) => setValue({ ...value, partOfSpeech })}
-      />
-      <Field
-        label="Nghĩa tiếng Việt"
-        value={value.meaningVi}
-        onChangeText={(meaningVi) => setValue({ ...value, meaningVi })}
-      />
-      <Field
-        label="Định nghĩa tiếng Anh"
-        value={value.definitionEn || ""}
-        onChangeText={(definitionEn) => setValue({ ...value, definitionEn })}
-        multiline
-      />
-      <Field
-        label="Ví dụ tiếng Anh"
-        value={value.exampleEn}
-        onChangeText={(exampleEn) => setValue({ ...value, exampleEn })}
-        multiline
-      />
-      <Field
-        label="Dịch ví dụ"
-        value={value.exampleVi}
-        onChangeText={(exampleVi) => setValue({ ...value, exampleVi })}
-        multiline
-      />
-      <Field
-        label="Ghi chú của bạn"
-        value={value.personalNote || ""}
-        onChangeText={(personalNote) => setValue({ ...value, personalNote })}
-        multiline
-      />
-      <Chips
-        items={[
-          { value: "easy", label: "Dễ" },
-          { value: "medium", label: "Vừa" },
-          { value: "hard", label: "Khó" },
-        ]}
-        value={value.difficulty || "medium"}
-        onChange={(difficulty) => setValue({ ...value, difficulty })}
-      />
-      <Host matchContents>
-        <Column>
-          <Switch
+        {!isNew && (
+          <Copy small muted>
+            Muốn đổi cách viết, hãy thêm từ mới rồi xóa từ này.
+          </Copy>
+        )}
+        {!!duplicate && (
+          <Copy small muted>
+            Từ này đã có trong sổ tay. Khi lưu, nội dung mới được cập nhật vào
+            từ có sẵn; trạng thái đã nhớ, ghi chú và chủ đề của bạn vẫn giữ
+            nguyên.
+          </Copy>
+        )}
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          {isNew && (
+            <View style={{ flex: 1 }}>
+              <Button
+                title={autofill.isPending ? "Đang tra…" : "Tự điền"}
+                secondary
+                disabled={autofill.isPending || !value.word.trim()}
+                onPress={() => {
+                  setNotice("");
+                  autofill.mutate();
+                }}
+              />
+            </View>
+          )}
+          <View style={{ flex: 1 }}>
+            <Button
+              title="Nghe phát âm"
+              secondary
+              disabled={!value.word.trim()}
+              onPress={() =>
+                playPronunciation(value, accent, () =>
+                  Alert.alert(SPEECH_ERROR.title, SPEECH_ERROR.message),
+                )
+              }
+            />
+          </View>
+        </View>
+        {autofill.error && (
+          <Copy small>{lookupError(autofill.error, errorMessage)}</Copy>
+        )}
+        {!!notice && (
+          <Copy small muted>
+            {notice}
+          </Copy>
+        )}
+        <Segmented
+          options={[
+            { key: "US", label: "Giọng Mỹ" },
+            { key: "UK", label: "Giọng Anh" },
+          ]}
+          value={accent}
+          onChange={setAccent}
+        />
+      </Group>
+
+      <Group title="Nghĩa và cách dùng">
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <Field
+            compact
+            containerStyle={{ flex: 1 }}
+            label="Phiên âm"
+            value={value.phonetic}
+            onChangeText={(phonetic) => setValue({ ...value, phonetic })}
+          />
+          <Field
+            compact
+            containerStyle={{ flex: 1 }}
+            label="Từ loại"
+            value={value.partOfSpeech}
+            onChangeText={(partOfSpeech) =>
+              setValue({ ...value, partOfSpeech })
+            }
+          />
+        </View>
+        <Field
+          compact
+          label="Nghĩa tiếng Việt"
+          value={value.meaningVi}
+          onChangeText={(meaningVi) => setValue({ ...value, meaningVi })}
+        />
+        <Field
+          compact
+          lines={2}
+          label="Định nghĩa tiếng Anh"
+          value={value.definitionEn || ""}
+          onChangeText={(definitionEn) => setValue({ ...value, definitionEn })}
+          multiline
+        />
+      </Group>
+
+      <Group title="Ví dụ">
+        <Field
+          compact
+          lines={2}
+          label="Ví dụ tiếng Anh"
+          value={value.exampleEn}
+          onChangeText={(exampleEn) => setValue({ ...value, exampleEn })}
+          multiline
+        />
+        <Field
+          compact
+          lines={2}
+          label="Dịch ví dụ"
+          value={value.exampleVi}
+          onChangeText={(exampleVi) => setValue({ ...value, exampleVi })}
+          multiline
+        />
+      </Group>
+
+      <Group title="Của riêng bạn">
+        <Field
+          compact
+          lines={2}
+          label="Ghi chú"
+          value={value.personalNote || ""}
+          onChangeText={(personalNote) => setValue({ ...value, personalNote })}
+          multiline
+        />
+        <View style={{ gap: 6 }}>
+          <Text style={labelStyle}>Độ khó</Text>
+          <Chips
+            items={[
+              { value: "easy", label: "Dễ" },
+              { value: "medium", label: "Vừa" },
+              { value: "hard", label: "Khó" },
+            ]}
+            value={value.difficulty || "medium"}
+            onChange={(difficulty) => setValue({ ...value, difficulty })}
+          />
+        </View>
+        <View style={{ borderTopWidth: 1, borderColor: colors.line }}>
+          <ToggleRow
             label="Đã nhớ từ này"
             value={value.remembered}
             onValueChange={(remembered) => setValue({ ...value, remembered })}
           />
-          <Switch
+          <View style={{ height: 1, backgroundColor: colors.line }} />
+          <ToggleRow
             label="Đánh dấu từ quan trọng"
             value={!!value.bookmarked}
             onValueChange={(bookmarked) => setValue({ ...value, bookmarked })}
           />
-        </Column>
-      </Host>
+        </View>
+      </Group>
+
       {(save.error || remove.error) && (
         <Copy>{errorMessage(save.error || remove.error)}</Copy>
       )}
@@ -296,6 +338,40 @@ export function WordForm({
           }
         />
       )}
-    </>
+    </View>
+  );
+}
+const labelStyle = {
+  fontFamily: fonts.medium,
+  fontSize: 13,
+  color: colors.navy,
+} as const;
+function Group({
+  title,
+  children,
+}: React.PropsWithChildren<{ title: string }>) {
+  return (
+    <View
+      style={{
+        backgroundColor: colors.white,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 20,
+        padding: 16,
+        gap: 12,
+      }}
+    >
+      <Text
+        accessibilityRole="header"
+        style={{
+          fontFamily: fonts.bold,
+          fontSize: 15,
+          color: colors.navy,
+        }}
+      >
+        {title}
+      </Text>
+      {children}
+    </View>
   );
 }

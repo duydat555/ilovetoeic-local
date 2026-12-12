@@ -172,3 +172,9 @@ Test data left on the local account: one saved Part 6 practice attempt ("Test 1"
 Checks: `npm run typecheck`, `npm run lint`, `npm test` (59 suites / 538 tests) green after the fixes.
 
 2026-12-13: removed the account approval flow from mobile (register signs in directly via `session.register`, account-status/guard only for frozen/expired). Verified with Jest only (`npm run typecheck`, `npm run lint`, `npm test` 61 suites / 550 tests, `npm run bundle:check`); not run on a device or simulator, and not tested against the updated server.
+
+## 2026-12-13 — Word form redesign and shared switch
+
+- `/word` ("Thêm từ mới" / "Chi tiết từ vựng") is regrouped into four cards (Từ vựng, Nghĩa và cách dùng, Ví dụ, Của riêng bạn). `Field` gained `compact`, `lines` and `containerStyle`, so multiline inputs are 2 lines tall instead of 120pt; Phiên âm and Từ loại sit side by side.
+- The `@expo/ui` `Host`/`Switch` (which stacked the two rows with broken padding) is replaced by `components/toggle.tsx` (`ToggleRow`, `SwitchTrack`): the whole row is the touch target, navy track when on, `colors.trackOff` when off, same look on iOS and Android, honours Reduce Motion. Also used in `/settings`.
+- Verified on iPhone 13 / iOS 27.2 simulator (screenshots `word-redesign-1..3.png`): the layout and both switches toggling by tap. Jest: 62 suites / 553 tests, lint and typecheck clean. Android was not run; the edit form (`/word?id=…`) and `/settings` were not opened on a device.

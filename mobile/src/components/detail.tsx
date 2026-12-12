@@ -6,6 +6,8 @@ import {
   View,
   TextInput,
   type TextInputProps,
+  type StyleProp,
+  type ViewStyle,
   Text,
 } from "react-native";
 import { PressableScale as Pressable } from "./motion";
@@ -121,18 +123,44 @@ export function LoadState({
     <>{children}</>
   );
 }
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+export function Field({
+  label,
+  compact = false,
+  lines,
+  containerStyle,
+  ...props
+}: TextInputProps & {
+  label: string;
+  /** Tighter input (46pt tall, 14pt text) for dense forms. */
+  compact?: boolean;
+  /** Visible lines of a multiline input; defaults to the roomy 120pt box. */
+  lines?: number;
+  containerStyle?: StyleProp<ViewStyle>;
+}) {
+  const dense = compact
+    ? {
+        minHeight: 46,
+        paddingVertical: 11,
+        paddingHorizontal: 14,
+        borderRadius: 14,
+        fontSize: 14,
+      }
+    : null;
+  const multiline = props.multiline
+    ? {
+        minHeight: lines ? lines * 20 + 26 : 120,
+        textAlignVertical: "top" as const,
+      }
+    : null;
   return (
-    <View>
-      <Text style={ui.label}>{label}</Text>
+    <View style={containerStyle}>
+      <Text style={[ui.label, compact && { marginBottom: 6, fontSize: 13 }]}>
+        {label}
+      </Text>
       <TextInput
         accessibilityLabel={label}
         {...props}
-        style={[
-          ui.input,
-          props.multiline && { minHeight: 120, textAlignVertical: "top" },
-          props.style,
-        ]}
+        style={[ui.input, dense, multiline, props.style]}
       />
     </View>
   );

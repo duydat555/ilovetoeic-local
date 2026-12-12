@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import { Alert } from "react-native";
-import { Host, Switch } from "@expo/ui";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Detail, Field, LoadState, json } from "../components/detail";
 import { Button, Title, Copy, Card } from "../components/ui";
+import { ToggleRow } from "../components/toggle";
 import { api, errorMessage } from "../core/api";
 import { useSession } from "../core/session";
 type Preferences = { studyReminders: boolean; reminderTime: string };
@@ -32,13 +32,11 @@ function PreferencesForm({ initial }: { initial: Preferences }) {
   return (
     <Card style={{ gap: 16 }}>
       <Title small>Nhịp học mỗi ngày</Title>
-      <Host matchContents>
-        <Switch
-          label="Nhắc lịch học"
-          value={value.studyReminders}
-          onValueChange={(v) => setValue({ ...value, studyReminders: v })}
-        />
-      </Host>
+      <ToggleRow
+        label="Nhắc lịch học"
+        value={value.studyReminders}
+        onValueChange={(v) => setValue({ ...value, studyReminders: v })}
+      />
       <Field
         label="Giờ nhắc học"
         value={value.reminderTime}

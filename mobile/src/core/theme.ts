@@ -16,6 +16,7 @@ export const colors = {
   paper: "#F8FAFC",
   border: "#E2E8F0",
   textSecondary: "#475569",
+  trackOff: "#CBD5E1",
 } as const;
 // Figma radius/md, radius/lg, radius/sheet
 export const radius = { md: 14, lg: 16, sheet: 32 } as const;

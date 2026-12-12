@@ -75,10 +75,6 @@ export const AppLayout: React.FC = () => {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
-  if (user && role === 'student' && user.approvalStatus !== 'approved') {
-    return <Navigate to="/pending-approval" replace />;
-  }
-
   if (user && role === 'student' && user.isFrozen) {
     return <Navigate to="/account-frozen" replace />;
   }

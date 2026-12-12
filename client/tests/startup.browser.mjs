@@ -32,7 +32,7 @@ try {
         localStorage.setItem('toeic_legacy_data_migrated_v3:startup-fixture', 'true');
         if (custom) localStorage.setItem('display_settings', JSON.stringify({ fontSizeScale:100, fontFamily:'Roboto', isCustomFont:true, fontWeight:400 }));
       }, customFont);
-      await context.route('**/api/v1/auth/me', route => route.fulfill({json:{user:{id:'startup-fixture',name:'Startup_K1',email:'startup@example.invalid',role:'student',approvalStatus:'approved',hasValidRankingName:true,xp:1000,streakDays:0,longestStreak:0,currentScore:0,targetScore:750}}}));
+      await context.route('**/api/v1/auth/me', route => route.fulfill({json:{user:{id:'startup-fixture',name:'Startup_K1',email:'startup@example.invalid',role:'student',hasValidRankingName:true,xp:1000,streakDays:0,longestStreak:0,currentScore:0,targetScore:750}}}));
       let release;
       const gate = new Promise(resolve => { release = resolve; });
       let fontRequests = 0;

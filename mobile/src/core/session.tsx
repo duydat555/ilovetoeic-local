@@ -22,9 +22,17 @@ interface Session {
    */
   connectionError: unknown;
   login(email: string, password: string): Promise<void>;
+  /** Creates the account; the server returns a ready session, so the user is signed in at once. */
+  register(input: RegisterInput): Promise<void>;
   logout(): Promise<void>;
   refresh(): Promise<void>;
   retry(): Promise<void>;
+}
+export interface RegisterInput {
+  name: string;
+  email: string;
+  password: string;
+  targetScore: number;
 }
 const Context = createContext<Session | null>(null);
 const statusOf = (error: unknown) =>
@@ -100,16 +108,34 @@ export function SessionProvider({ children }: React.PropsWithChildren) {
   // Returning to the app re-checks access (frozen/expired accounts, web parity).
   useEffect(() => onAppActive(() => void check()), [check]);
 
-  const login = async (email: string, password: string) => {
-    const result = await api<{ token: string; user: User }>("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email: email.trim(), password, remember: true }),
-    });
+  const adopt = async (result: { token: string; user: User }) => {
     await SecureStore.setItemAsync(key, result.token);
     setApiToken(result.token);
     client.clear();
     setConnectionError(null);
     setUser(result.user);
+  };
+  const login = async (email: string, password: string) => {
+    await adopt(
+      await api<{ token: string; user: User }>("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email: email.trim(), password, remember: true }),
+      }),
+    );
+  };
+  const register = async (input: RegisterInput) => {
+    await adopt(
+      await api<{ token: string; user: User }>("/auth/register", {
+        method: "POST",
+        body: JSON.stringify({
+          name: input.name.trim(),
+          email: input.email.trim(),
+          password: input.password,
+          target_score: input.targetScore,
+          remember: true,
+        }),
+      }),
+    );
   };
   const logout = async () => {
     try {
@@ -137,6 +163,7 @@ export function SessionProvider({ children }: React.PropsWithChildren) {
         ready,
         connectionError,
         login,
+        register,
         logout,
         refresh,
         retry: check,

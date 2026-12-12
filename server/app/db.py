@@ -1,4 +1,5 @@
 import json
+import logging
 import queue
 import re
 import threading
@@ -18,6 +19,8 @@ except ImportError:
 
 from app import config
 from app.utils.html_cleaner import clean_html_text
+
+logger = logging.getLogger(__name__)
 
 
 class AsyncMySQLConnectionPool:
@@ -271,6 +274,18 @@ class Database:
                             cursor.execute(
                                 "UPDATE users SET approval_status = 'approved', "
                                 "approved_at = COALESCE(approved_at, created_at)"
+                            )
+                        # Account approval was removed: every pending account is
+                        # now usable immediately (idempotent backfill).
+                        cursor.execute(
+                            "UPDATE users SET approval_status = 'approved', "
+                            "approved_at = COALESCE(approved_at, UTC_TIMESTAMP()) "
+                            "WHERE approval_status = 'pending'"
+                        )
+                        if cursor.rowcount:
+                            logger.info(
+                                "Approval removed: auto-approved %s pending account(s)",
+                                cursor.rowcount,
                             )
                         cursor.execute(
                             "SHOW INDEX FROM users WHERE Key_name = 'idx_users_approval_status'"

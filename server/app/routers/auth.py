@@ -112,8 +112,11 @@ def register(payload: RegisterRequest):
     user_id = str(uuid.uuid4())
     db.execute(
         """
-        INSERT INTO users (id, email, password_hash, full_name, target_score, auth_provider)
-        VALUES (?, ?, ?, ?, ?, 'email')
+        INSERT INTO users (
+            id, email, password_hash, full_name, target_score, auth_provider,
+            approval_status, approved_at
+        )
+        VALUES (?, ?, ?, ?, ?, 'email', 'approved', UTC_TIMESTAMP())
         """,
         (
             user_id,
@@ -146,71 +149,19 @@ def me(user=Depends(get_session_user)):
 
 def require_admin(user=Depends(get_current_user)):
     if user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Chỉ Giảng viên mới có thể phê duyệt tài khoản.")
+        raise HTTPException(status_code=403, detail="Chỉ Giảng viên mới có quyền thực hiện thao tác này.")
     return user
 
 
-@router.get("/approval-requests")
-def approval_requests(_admin=Depends(require_admin)):
+@router.get("/accounts")
+def list_accounts(_admin=Depends(require_admin)):
     rows = db.fetch_all(
-        """
-        SELECT * FROM users
-        WHERE role = 'student'
-        ORDER BY CASE approval_status WHEN 'pending' THEN 0 ELSE 1 END, created_at DESC
-        """,
+        "SELECT * FROM users WHERE role = 'student' ORDER BY created_at DESC",
         use_cache=False,
     )
     return {"data": [user_payload(row) | {
         "createdAt": row.get("created_at").isoformat() if isinstance(row.get("created_at"), datetime) else str(row.get("created_at") or ""),
     } for row in rows]}
-
-
-@router.put("/approval-requests/{user_id}")
-def update_approval(user_id: str, payload: dict, admin=Depends(require_admin)):
-    status = str(payload.get("status") or "").strip().lower()
-    if status != "approved":
-        raise HTTPException(status_code=422, detail="Trạng thái phê duyệt không hợp lệ.")
-    target = db.fetch_one(
-        "SELECT id FROM users WHERE id = ? AND role = 'student'",
-        (user_id,),
-        use_cache=False,
-    )
-    if not target:
-        raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản Học sinh.")
-    db.execute(
-        """
-        UPDATE users
-        SET approval_status = ?,
-            approved_at = UTC_TIMESTAMP(),
-            approved_by = ?
-        WHERE id = ?
-        """,
-        (status, admin["id"], user_id),
-    )
-    invalidate_user_session(user_id)
-    updated = db.fetch_one("SELECT * FROM users WHERE id = ?", (user_id,), use_cache=False)
-    return {"user": user_payload(updated)}
-
-
-@router.delete("/approval-requests/{user_id}")
-def reject_approval(user_id: str, _admin=Depends(require_admin)):
-    target = db.fetch_one(
-        """
-        SELECT id FROM users
-        WHERE id = ? AND role = 'student' AND approval_status = 'pending'
-        """,
-        (user_id,),
-        use_cache=False,
-    )
-    if not target:
-        raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản đang chờ phê duyệt.")
-    # Related sessions and student-owned data use ON DELETE CASCADE. The
-    # transaction ensures the account is either removed completely or retained.
-    with db.transaction() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute("DELETE FROM users WHERE id = %s", (user_id,))
-    invalidate_user_session(user_id)
-    return {"success": True, "deleted_user_id": user_id}
 
 
 @router.put("/accounts/{user_id}/access")
@@ -552,8 +503,9 @@ async def google_callback(code: str = "", state: str = "", error: str = ""):
             db.execute(
                 """
                 INSERT INTO users (
-                    id, email, full_name, avatar_url, auth_provider, google_sub
-                ) VALUES (?, ?, ?, ?, 'google', ?)
+                    id, email, full_name, avatar_url, auth_provider, google_sub,
+                    approval_status, approved_at
+                ) VALUES (?, ?, ?, ?, 'google', ?, 'approved', UTC_TIMESTAMP())
                 """,
                 (
                     user_id,

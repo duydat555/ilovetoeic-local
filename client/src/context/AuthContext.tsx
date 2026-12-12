@@ -13,7 +13,6 @@ import { migrateLegacyLocalStorageToDatabase } from '../utils/legacyStorageMigra
 interface AuthResult {
   requiresEmailConfirmation?: boolean;
   role: UserRole;
-  approvalStatus: User['approvalStatus'];
 }
 
 interface ProfileUpdateInput {
@@ -161,7 +160,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     sessionService.set(response.token, remember);
     setUser(withSyncedStudyStreak(response.user));
     setIsLoading(false);
-    return { role: response.user.role || 'student', approvalStatus: response.user.approvalStatus };
+    return { role: response.user.role || 'student' };
   };
 
   const loginWithGoogle = async (remember = true) => {
@@ -178,7 +177,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     sessionService.set(response.token, true);
     setUser(withSyncedStudyStreak(response.user));
     setIsLoading(false);
-    return { role: response.user.role || 'student', approvalStatus: response.user.approvalStatus };
+    return { role: response.user.role || 'student' };
   };
 
   const logout = async () => {

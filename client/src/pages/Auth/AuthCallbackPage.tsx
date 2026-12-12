@@ -27,7 +27,7 @@ export const AuthCallbackPage: React.FC = () => {
     if (isLoading || callbackError) return;
 
     if (isAuthenticated) {
-      navigate(user?.approvalStatus === 'approved' || getUserRole(user) === 'admin' ? getRoleHome(getUserRole(user)) : '/pending-approval', { replace: true });
+      navigate(getRoleHome(getUserRole(user)), { replace: true });
       return;
     }
 

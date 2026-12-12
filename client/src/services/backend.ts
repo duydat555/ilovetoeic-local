@@ -1,5 +1,4 @@
 import {
-  ApprovalStatus,
   NotificationItem,
   StudyActivityResponse,
   StudyAttempt,
@@ -309,23 +308,9 @@ export const authApi = {
     return authFetch<{ user: User }>('/auth/activity', { method: 'POST' });
   },
 
-  async getApprovalRequests() {
-    const response = await authFetch<{ data: Array<User & { createdAt: string }> }>('/auth/approval-requests');
+  async getAccounts() {
+    const response = await authFetch<{ data: Array<User & { createdAt: string }> }>('/auth/accounts');
     return response.data;
-  },
-
-  async updateApproval(userId: string, status: Extract<ApprovalStatus, 'approved'>) {
-    return authFetch<{ user: User }>(`/auth/approval-requests/${encodeURIComponent(userId)}`, {
-      method: 'PUT',
-      body: JSON.stringify({ status }),
-    });
-  },
-
-  async rejectApprovalRequest(userId: string) {
-    return authFetch<{ success: boolean; deleted_user_id: string }>(
-      `/auth/approval-requests/${encodeURIComponent(userId)}`,
-      { method: 'DELETE' },
-    );
   },
 
   async updateAccountAccess(

@@ -30,7 +30,7 @@ async function open(path, { viewport, dark, state = {} }) {
     localStorage.setItem('toeic_master_theme', d ? 'dark' : 'light');
   }, dark);
   await context.route('**/api/v1/**', r => r.fulfill({ status: 503, json: { detail: 'offline' } }));
-  await context.route('**/api/v1/auth/me', r => r.fulfill({ json: { user: { id: 'u1', name: 'Học viên', email: 'a@example.invalid', role: 'student', approvalStatus: 'approved', hasValidRankingName: true, xp: 0, streakDays: 0, longestStreak: 0, currentScore: 0, targetScore: 750 } } }));
+  await context.route('**/api/v1/auth/me', r => r.fulfill({ json: { user: { id: 'u1', name: 'Học viên', email: 'a@example.invalid', role: 'student', hasValidRankingName: true, xp: 0, streakDays: 0, longestStreak: 0, currentScore: 0, targetScore: 750 } } }));
   await context.route('**/api/v1/features/effective', r => r.fulfill({ json: { success: true, data: { flags: FLAGS, sources: {} } } }));
   await context.route('**/api/v1/ai/flashcards/summary', r => r.fulfill({ json: state.empty ? { total: 0, due: 0, available: 0 } : { total: 12, due: 2, available: 3 } }));
   await context.route('**/api/v1/ai/flashcards/due**', r => r.fulfill({ json: { cards: state.empty ? [] : cards } }));

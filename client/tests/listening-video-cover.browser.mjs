@@ -45,7 +45,7 @@ async function context(role) {
     localStorage.setItem('toeic_legacy_data_migrated_v3:u1', 'true');
   });
   await ctx.route('**/api/v1/**', (r) => r.fulfill({ status: 503, json: { detail: 'offline' } }));
-  await ctx.route('**/api/v1/auth/me', (r) => r.fulfill({ json: { user: { id: 'u1', name: 'Học viên', email: 'a@example.invalid', role, approvalStatus: 'approved', hasValidRankingName: true, xp: 0, streakDays: 0, longestStreak: 0, currentScore: 0, targetScore: 750 } } }));
+  await ctx.route('**/api/v1/auth/me', (r) => r.fulfill({ json: { user: { id: 'u1', name: 'Học viên', email: 'a@example.invalid', role, hasValidRankingName: true, xp: 0, streakDays: 0, longestStreak: 0, currentScore: 0, targetScore: 750 } } }));
   await ctx.route('**/api/v1/features/effective', (r) => r.fulfill({ json: { success: true, data: { flags: FLAGS, sources: {} } } }));
   await ctx.route('**/media/studio/**/*.mp4', (r) => range(r, mp4, 'video/mp4'));
   await ctx.route('**/media/studio/**/*.jpg', (r) => r.fulfill({ body: jpg, contentType: 'image/jpeg' }));

@@ -1,4 +1,5 @@
 export type UserRole = 'student' | 'admin';
+/** @deprecated Accounts are approved on registration; the server always sends 'approved'. */
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
 
 export interface User {
@@ -19,6 +20,7 @@ export interface User {
   longestStreak?: number;
   lastStudyDate?: string | null;
   role?: UserRole;
+  /** @deprecated Always 'approved'; kept so older clients keep parsing. */
   approvalStatus?: ApprovalStatus;
   approvedAt?: string | null;
   isFrozen?: boolean;

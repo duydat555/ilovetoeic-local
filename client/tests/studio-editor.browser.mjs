@@ -54,7 +54,7 @@ async function open({ viewport = { width: 1280, height: 900 }, proj = project() 
   });
   await context.route('**/api/v1/**', route => route.fulfill({ status: 503, json: { detail: 'Fixture offline' } }));
   await context.route('**/api/v1/auth/me', route => route.fulfill({ json: { user: {
-    id: 'admin-fixture', name: 'Teacher', email: 'teacher@example.invalid', role: 'admin', approvalStatus: 'approved',
+    id: 'admin-fixture', name: 'Teacher', email: 'teacher@example.invalid', role: 'admin',
     hasValidRankingName: true, xp: 0, streakDays: 0, longestStreak: 0, currentScore: 0, targetScore: 750 } } }));
   await context.route('**/api/v1/features/effective', route => route.fulfill({ json: { success: true, data: { flags: FLAGS, sources: {} } } }));
   await context.route('**/api/v1/listening/categories', route => route.fulfill({ json: { success: true, categories: [

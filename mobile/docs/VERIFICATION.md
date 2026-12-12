@@ -170,3 +170,5 @@ Not fixed / observations
 Test data left on the local account: one saved Part 6 practice attempt ("Test 1", 6/16), notebook words Error / order / schedule, one listening note ("street"), grammar local progress cleared, ranking name `Qa_K38`, schedule sessions from pass 2.
 
 Checks: `npm run typecheck`, `npm run lint`, `npm test` (59 suites / 538 tests) green after the fixes.
+
+2026-12-13: removed the account approval flow from mobile (register signs in directly via `session.register`, account-status/guard only for frozen/expired). Verified with Jest only (`npm run typecheck`, `npm run lint`, `npm test` 61 suites / 550 tests, `npm run bundle:check`); not run on a device or simulator, and not tested against the updated server.

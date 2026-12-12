@@ -40,7 +40,7 @@ async function open({ viewport, dark = false, empty = false }) {
     localStorage.setItem('toeic_master_theme', d ? 'dark' : 'light');
   }, dark);
   await context.route('**/api/v1/**', r => r.fulfill({ status: 503, json: { detail: 'offline' } }));
-  await context.route('**/api/v1/auth/me', r => r.fulfill({ json: { user: { id: 'u1', name: 'Học viên', email: 'a@example.invalid', role: 'student', approvalStatus: 'approved', hasValidRankingName: true, xp: 0, streakDays: 0, longestStreak: 0, currentScore: 0, targetScore: 750 } } }));
+  await context.route('**/api/v1/auth/me', r => r.fulfill({ json: { user: { id: 'u1', name: 'Học viên', email: 'a@example.invalid', role: 'student', hasValidRankingName: true, xp: 0, streakDays: 0, longestStreak: 0, currentScore: 0, targetScore: 750 } } }));
   await context.route('**/api/v1/features/effective', r => r.fulfill({ json: { success: true, data: { flags: FLAGS, sources: {} } } }));
   await context.route('**/api/v1/listening/categories', r => r.fulfill({ json: { categories: topics.map(([id, name], i) => ({ id, name, order_index: i, set_count: sets.filter(s => s.categoryId === id).length })) } }));
   await context.route('**/api/v1/listening/tests-summary**', r => r.fulfill({ json: { success: true, year: 2026, tests: [{ testNumber: 1, title: 'Test 01', year: 2026, setCount: 4, sentenceCount: 100, partCounts: {}, completedSets: 1, completionRate: 25 }] } }));

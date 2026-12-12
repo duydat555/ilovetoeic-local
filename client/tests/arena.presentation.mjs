@@ -20,7 +20,6 @@ const user = {
   name: "Winter_K1",
   email: "winter@example.invalid",
   role: "student",
-  approvalStatus: "approved",
   hasValidRankingName: true,
   avatar: "",
   xp: 1000,

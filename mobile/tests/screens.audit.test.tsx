@@ -19,6 +19,7 @@ jest.mock("../src/core/session", () => ({
     user: mockUser,
     ready: true,
     login: jest.fn(),
+    register: jest.fn(),
     logout: jest.fn(),
     refresh: jest.fn(),
   }),

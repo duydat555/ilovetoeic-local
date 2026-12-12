@@ -98,10 +98,11 @@ it("sends an edited family name and a cleared exam date", async () => {
   });
 });
 
-it("explains a rejected account", async () => {
-  mockUser = { id: "u1", name: "An", approvalStatus: "rejected" };
+it("explains a frozen account", async () => {
+  mockUser = { id: "u1", name: "An", isFrozen: true };
   await view(<AccountStatus />);
-  expect(screen.getByText("Tài khoản chưa được phê duyệt")).toBeTruthy();
+  expect(screen.getByText("Tài khoản đang được bảo lưu")).toBeTruthy();
+  expect(screen.queryByText(/xét duyệt|phê duyệt/)).toBeNull();
 });
 
 it("shows the access end date of an expired account", async () => {

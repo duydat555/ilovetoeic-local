@@ -56,7 +56,7 @@ async function open({ viewport, dark = false, query = 'mode=shadowing' }) {
   }, dark);
   const calls = { progress: [], vocabReq: [], vocabAdd: 0 };
   await context.route('**/api/v1/**', (r) => r.fulfill({ status: 503, json: { detail: 'offline' } }));
-  await context.route('**/api/v1/auth/me', (r) => r.fulfill({ json: { user: { id: 'u1', name: 'Học viên', email: 'a@example.invalid', role: 'student', approvalStatus: 'approved', hasValidRankingName: true, xp: 0, streakDays: 0, longestStreak: 0, currentScore: 0, targetScore: 750 } } }));
+  await context.route('**/api/v1/auth/me', (r) => r.fulfill({ json: { user: { id: 'u1', name: 'Học viên', email: 'a@example.invalid', role: 'student', hasValidRankingName: true, xp: 0, streakDays: 0, longestStreak: 0, currentScore: 0, targetScore: 750 } } }));
   await context.route('**/api/v1/features/effective', (r) => r.fulfill({ json: { success: true, data: { flags: FLAGS, sources: {} } } }));
   await context.route('**/api/v1/test-audio/lesson.wav', (r) => r.fulfill({ status: 200, contentType: 'audio/wav', body: wav }));
   await context.route('**/api/v1/listening/sets/set1', (r) => r.fulfill({ json: {

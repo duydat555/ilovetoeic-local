@@ -121,3 +121,50 @@ describe("session revalidation (web AuthContext parity)", () => {
     expect(meCalls()).toBe(0);
   });
 });
+
+describe("register", () => {
+  it("given a successful registration, then the token is stored and the user is signed in", async () => {
+    secure.getItemAsync.mockImplementation(async () => null);
+    const setItem = SecureStore as unknown as {
+      setItemAsync: jest.Mock<(k: string, v: string) => Promise<void>>;
+    };
+    setItem.setItemAsync.mockClear();
+    replies = [
+      {
+        status: 200,
+        body: {
+          token: "new-token",
+          user: { ...learner, approvalStatus: "approved" },
+        },
+      },
+    ];
+    let signUp: ReturnType<typeof useSession>["register"] | undefined;
+    function Grab() {
+      signUp = useSession().register;
+      return null;
+    }
+    await render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SessionProvider>
+          <Probe />
+          <Grab />
+        </SessionProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("guest")).toBeTruthy();
+    await act(async () => {
+      await signUp!({
+        name: "An",
+        email: "an@example.test",
+        password: "test-only-password",
+        targetScore: 750,
+      });
+    });
+    expect(await screen.findByText("user:An")).toBeTruthy();
+    expect(calls.some((u) => u.endsWith("/auth/register"))).toBe(true);
+    expect(setItem.setItemAsync).toHaveBeenCalledWith(
+      expect.any(String),
+      "new-token",
+    );
+  });
+});

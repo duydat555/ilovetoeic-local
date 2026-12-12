@@ -160,11 +160,6 @@ def get_session_user(
 
 
 def get_current_user(user=Depends(get_session_user)):
-    if user.get("role") != "admin" and user.get("approval_status") != "approved":
-        raise HTTPException(
-            status_code=403,
-            detail="Tài khoản của bạn đang chờ Giảng viên phê duyệt.",
-        )
     if user.get("role") != "admin" and bool(user.get("is_frozen")):
         raise HTTPException(
             status_code=403,
@@ -178,8 +173,6 @@ def get_optional_current_user(credentials: Optional[HTTPAuthorizationCredentials
         return None
     try:
         user = get_session_user(credentials)
-        if user.get("role") != "admin" and user.get("approval_status") != "approved":
-            return None
         if user.get("role") != "admin" and bool(user.get("is_frozen")):
             return None
         return user
@@ -263,7 +256,7 @@ def user_payload(user):
         "hasValidRankingName": role == "admin" or bool(ranking_identity),
         "email": user.get("email") or "",
         "role": role,
-        "approvalStatus": "approved" if role == "admin" else (user.get("approval_status") or "pending"),
+        "approvalStatus": "approved",
         "approvedAt": user.get("approved_at").isoformat() if isinstance(user.get("approved_at"), datetime) else (str(user.get("approved_at") or "") or None),
         "isFrozen": bool(user.get("is_frozen")),
         "frozenAt": user.get("frozen_at").isoformat() if isinstance(user.get("frozen_at"), datetime) else (str(user.get("frozen_at") or "") or None),

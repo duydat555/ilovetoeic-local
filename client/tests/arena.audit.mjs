@@ -19,7 +19,6 @@ const user = {
   name: "Audit_K1",
   role: "student",
   email: "audit@example.invalid",
-  approvalStatus: "approved",
   hasValidRankingName: true,
   xp: 1000,
   avatar: "",

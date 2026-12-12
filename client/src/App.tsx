@@ -13,7 +13,6 @@ import { FeatureRouteGuard } from './components/auth/FeatureRouteGuard';
 import { AuthLayout } from './components/auth/AuthLayout';
 import { LoginPage } from './pages/Auth/LoginPage';
 import { RegisterPage } from './pages/Auth/RegisterPage';
-import { PendingApprovalPage } from './pages/Auth/PendingApprovalPage';
 import { FrozenAccountPage } from './pages/Auth/FrozenAccountPage';
 
 const LandingPage = lazy(() => import('./pages/Landing/LandingPage').then((m) => ({ default: m.LandingPage })));
@@ -84,7 +83,6 @@ export const App: React.FC = () => {
               <Route path="/register" element={<RegisterPage />} />
             </Route>
             <Route path="/auth/callback" element={<AuthCallbackPage />} />
-            <Route path="/pending-approval" element={<PendingApprovalPage />} />
             <Route path="/account-frozen" element={<FrozenAccountPage />} />
 
             {/* Application Dashboard Routes with Common Layout */}

@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import { colors, fonts } from "../core/theme";
 import { router } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
-import { Chips, json } from "../components/detail";
+import { Chips } from "../components/detail";
 import { PrimaryButton } from "../components/figma-ui";
 import {
   AuthField,
@@ -12,7 +12,7 @@ import {
   AuthTitle,
   Notice,
 } from "../components/auth";
-import { api, errorMessage } from "../core/api";
+import { errorMessage } from "../core/api";
 import { useSession } from "../core/session";
 import { markWelcomeSeen } from "../core/onboarding";
 
@@ -30,23 +30,16 @@ export default function Register() {
   const [confirm, setConfirm] = useState("");
   const [target, setTarget] = useState(750);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const { login } = useSession();
+  const { register } = useSession();
 
   const save = useMutation({
     mutationFn: async () => {
-      await api(
-        "/auth/register",
-        json("POST", {
-          name: name.trim(),
-          email: email.trim(),
-          password,
-          target_score: target,
-          remember: true,
-        }),
-      );
-      // The register response already carries a session token, but the session context has no way to
-      // adopt it yet, so sign in once more with the same details.
-      await login(email, password);
+      await register({
+        name,
+        email,
+        password,
+        targetScore: target,
+      });
       await markWelcomeSeen();
     },
     onSuccess: () => router.replace("/(tabs)"),
@@ -117,9 +110,6 @@ export default function Register() {
         </Text>
         <Chips items={TARGETS} value={target} onChange={setTarget} />
       </View>
-      <Notice tone="info">
-        Tài khoản có thể cần giáo viên duyệt trước khi truy cập khóa học.
-      </Notice>
       <PrimaryButton
         title="Tạo tài khoản"
         loading={save.isPending}

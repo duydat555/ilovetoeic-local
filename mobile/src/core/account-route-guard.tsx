@@ -8,9 +8,7 @@ export function AccountRouteGuard() {
     if (!ready) return;
     const blocked =
       !!user &&
-      (user.approvalStatus === "pending" ||
-        user.approvalStatus === "rejected" ||
-        user.isFrozen ||
+      (user.isFrozen ||
         (!!user.accessExpiresAt &&
           Date.parse(user.accessExpiresAt) < Date.now()));
     if (blocked && path !== "/account-status")

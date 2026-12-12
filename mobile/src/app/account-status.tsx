@@ -20,27 +20,14 @@ export default function AccountStatus() {
   const [now] = useState(() => Date.now());
   const expiresAt = user?.accessExpiresAt || null;
   const expired = !!expiresAt && Date.parse(expiresAt) < now;
-  const status = user?.isFrozen
-    ? "frozen"
-    : user?.approvalStatus === "rejected"
-      ? "rejected"
-      : user?.approvalStatus === "pending"
-        ? "pending"
-        : expired
-          ? "expired"
-          : "other";
+  const status = user?.isFrozen ? "frozen" : expired ? "expired" : "other";
   const title = {
     frozen: "Tài khoản đang được bảo lưu",
-    rejected: "Tài khoản chưa được phê duyệt",
-    pending: "Tài khoản đang được xét duyệt",
     expired: "Thời hạn học đã kết thúc",
     other: "Kiểm tra quyền truy cập",
   }[status];
   const body = {
     frozen: `Quyền học tập của ${user?.name || "bạn"} đang tạm đóng băng. Thời gian bảo lưu sẽ được cộng bù khi giảng viên mở lại tài khoản.`,
-    rejected:
-      "Giảng viên chưa thể xác nhận tài khoản này. Vui lòng liên hệ giảng viên để kiểm tra lại thông tin đăng ký.",
-    pending: `Chào ${user?.name || "bạn"}, giảng viên cần xác nhận tài khoản trước khi bạn bắt đầu học. Bạn có thể quay lại đây để kiểm tra bất cứ lúc nào.`,
     expired:
       "Thời hạn học của tài khoản đã hết. Hãy liên hệ giảng viên để gia hạn.",
     other: "Hãy liên hệ giảng viên để được hỗ trợ quyền truy cập khóa học.",

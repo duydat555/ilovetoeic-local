@@ -22,7 +22,7 @@ export const StudentPracticeDetailPage: React.FC = () => {
       setLoading(true);
       setError('');
       try {
-        const accounts = await authApi.getApprovalRequests();
+        const accounts = await authApi.getAccounts();
         const selectedStudent = accounts.find((account) => account.id === studentId);
         if (!selectedStudent) throw new Error('Không tìm thấy tài khoản Học sinh.');
         if (active) setStudent(selectedStudent);

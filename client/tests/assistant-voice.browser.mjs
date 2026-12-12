@@ -41,7 +41,7 @@ async function open({ viewport, dark = false, denyMic = false }) {
   }, { d: dark, deny: denyMic });
   const api = { transcribe: [], gets: [], chat: [], afterVoice: false, transcribeMode: 'ok', voiceConv: 'c-voice' };
   await context.route('**/api/v1/**', (r) => r.fulfill({ status: 503, json: { detail: 'offline' } }));
-  await context.route('**/api/v1/auth/me', (r) => r.fulfill({ json: { user: { id: 'u1', name: 'Nguyễn Minh Anh', email: 'a@example.invalid', role: 'student', approvalStatus: 'approved', hasValidRankingName: true, xp: 0, streakDays: 0, longestStreak: 0, currentScore: 0, targetScore: 750 } } }));
+  await context.route('**/api/v1/auth/me', (r) => r.fulfill({ json: { user: { id: 'u1', name: 'Nguyễn Minh Anh', email: 'a@example.invalid', role: 'student', hasValidRankingName: true, xp: 0, streakDays: 0, longestStreak: 0, currentScore: 0, targetScore: 750 } } }));
   await context.route('**/api/v1/features/effective', (r) => r.fulfill({ json: { success: true, data: { flags: FLAGS, sources: {} } } }));
   await context.route('**/api/v1/ai/assistant/conversations', (r) => r.fulfill({ json: { success: true, data: convs } }));
   await context.route('**/api/v1/ai/assistant/conversations/*', async (r) => {

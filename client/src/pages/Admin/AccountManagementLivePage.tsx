@@ -2,13 +2,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { AlertCircle, BarChart3, CalendarClock, Check, CheckCircle2, Clock3, KeyRound, Pause, Play, RefreshCw, Search, ShieldCheck, Trash2, UsersRound, X } from 'lucide-react';
+import { AlertCircle, BarChart3, CalendarClock, Check, CheckCircle2, KeyRound, Pause, Play, RefreshCw, Search, ShieldCheck, Trash2, UsersRound, X } from 'lucide-react';
 import { PageHeader, managementInputClass } from '../../components/management/ManagementUI';
 import { DeleteAccountModal } from '../../components/management/DeleteAccountModal';
 import { ResetPasswordModal } from '../../components/management/ResetPasswordModal';
 import { BoneyardSkeleton } from '../../components/common/BoneyardSkeleton';
 import { useAuth } from '../../context/AuthContext';
-import { ApprovalStatus, User } from '../../types';
+import { User } from '../../types';
 import { authApi } from '../../services/backend';
 
 type ToastState = { message: string; tone: 'success' | 'error' } | null;
@@ -44,10 +44,10 @@ export const AccountManagementLivePage: React.FC = () => {
     setRequestsLoading(true);
     if (isInitialLoad) setRequestsError('');
     try {
-      setRequests(await authApi.getApprovalRequests());
+      setRequests(await authApi.getAccounts());
       if (!isInitialLoad) showToast('Đã cập nhật dữ liệu tài khoản.', 'success');
     } catch (loadError) {
-      const message = loadError instanceof Error ? loadError.message : 'Không thể tải yêu cầu phê duyệt.';
+      const message = loadError instanceof Error ? loadError.message : 'Không thể tải danh sách tài khoản.';
       if (isInitialLoad) setRequestsError(message);
       else showToast(message, 'error');
     } finally {
@@ -64,8 +64,7 @@ export const AccountManagementLivePage: React.FC = () => {
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
-  const pendingRequests = useMemo(() => requests.filter((item) => item.approvalStatus === 'pending'), [requests]);
-  const activeAccounts = useMemo(() => requests.filter((item) => item.approvalStatus === 'approved'), [requests]);
+  const activeAccounts = requests;
   const normalizedQuery = query.trim().toLocaleLowerCase('vi');
   const filteredActiveAccounts = useMemo(() => activeAccounts.filter((account) =>
     `${account.name} ${account.email}`.toLocaleLowerCase('vi').includes(normalizedQuery)
@@ -81,25 +80,6 @@ export const AccountManagementLivePage: React.FC = () => {
 
   const toggleAllActiveAccounts = () => {
     setSelectedAccountIds(allActiveSelected ? [] : filteredActiveAccounts.map((account) => account.id));
-  };
-
-  const updateApproval = async (account: User, status: Extract<ApprovalStatus, 'approved' | 'rejected'>) => {
-    setBusyId(account.id);
-    try {
-      if (status === 'rejected') {
-        await authApi.rejectApprovalRequest(account.id);
-        setRequests((current) => current.filter((item) => item.id !== account.id));
-        showToast(`Đã từ chối và xóa tài khoản của ${account.name}.`, 'success');
-      } else {
-        const response = await authApi.updateApproval(account.id, status);
-        setRequests((current) => current.map((item) => item.id === account.id ? { ...item, ...response.user } : item));
-        showToast(`Đã phê duyệt ${account.name}.`, 'success');
-      }
-    } catch (updateError) {
-      showToast(updateError instanceof Error ? updateError.message : 'Không thể cập nhật tài khoản.', 'error');
-    } finally {
-      setBusyId('');
-    }
   };
 
   const updateAccess = async (account: User, action: 'freeze' | 'unfreeze' | 'set_duration') => {
@@ -231,7 +211,7 @@ export const AccountManagementLivePage: React.FC = () => {
       containerClassName="grid grid-cols-1 gap-4 lg:grid-cols-2"
     >
       <div className="space-y-6 pb-10">
-        <PageHeader title="Phê duyệt tài khoản" description="Xác minh học sinh mới trước khi cấp quyền truy cập vào hệ thống học tập." />
+        <PageHeader title="Quản lý tài khoản" description="Quản lý quyền sử dụng, thời hạn và tài khoản của học sinh trong hệ thống học tập." />
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <article className="rounded-2xl border border-brand-200 bg-brand-50 p-4 dark:border-brand-800 dark:bg-brand-500/10">
             <div className="flex gap-3">
@@ -251,84 +231,10 @@ export const AccountManagementLivePage: React.FC = () => {
               </span>
               <div>
                 <p className="text-sm font-extrabold text-content">{activeAccounts.length} tài khoản Học sinh</p>
-                <p className="mt-1 text-sm leading-relaxed text-content-muted">Các tài khoản đã được phê duyệt sử dụng hệ thống.</p>
+                <p className="mt-1 text-sm leading-relaxed text-content-muted">Các tài khoản đang sử dụng hệ thống.</p>
               </div>
             </div>
           </article>
-        </section>
-
-        <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm dark:shadow-none" aria-labelledby="approval-queue-title">
-          <header className="flex items-center justify-between gap-4 border-b border-line p-4 sm:p-5">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="grid size-9 place-items-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300">
-                  <Clock3 className="size-4" />
-                </span>
-                <h2 id="approval-queue-title" className="text-base font-extrabold text-content">Đang chờ phê duyệt</h2>
-              </div>
-              <p className="mt-2 text-xs leading-5 text-content-muted">{pendingRequests.length} tài khoản cần Giảng viên xác minh.</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void loadRequests()}
-              disabled={requestsLoading}
-              className="btn-secondary text-xs disabled:cursor-wait disabled:opacity-70"
-            >
-              <RefreshCw className={`size-4 ${requestsLoading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-              Làm mới
-            </button>
-          </header>
-          {requestsError ? (
-            <div className="p-6 text-center">
-              <p className="text-sm text-red-700 dark:text-red-300">{requestsError}</p>
-              <button type="button" onClick={() => void loadRequests(true)} className="btn-secondary mt-4 text-xs">
-                Thử lại
-              </button>
-            </div>
-          ) : pendingRequests.length === 0 ? (
-            <div className="p-8 text-center">
-              <ShieldCheck className="mx-auto size-9 text-emerald-500" />
-              <p className="mt-3 text-sm font-extrabold text-content">Không còn tài khoản chờ duyệt</p>
-              <p className="mt-1 text-xs text-content-muted">Tất cả yêu cầu mới đã được xử lý.</p>
-            </div>
-          ) : (
-            <div className="divide-y divide-line/70">
-              {pendingRequests.map((account) => (
-                <article key={account.id} className="grid gap-4 p-4 sm:grid-cols-[1fr_auto] sm:items-center">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <img src={account.avatar} alt="" className="size-11 rounded-xl bg-surface-elevated object-cover" />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-extrabold text-content">{account.name}</p>
-                      <p className="truncate text-xs text-content-muted">{account.email}</p>
-                      <p className="mt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                        Đăng ký {account.createdAt ? new Intl.DateTimeFormat('vi-VN').format(new Date(account.createdAt)) : 'gần đây'}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void updateApproval(account, 'approved')}
-                      disabled={busyId === account.id}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white transition hover:bg-emerald-700 active:scale-[.98] disabled:opacity-60"
-                    >
-                      <Check className="size-4" />
-                      Phê duyệt
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void updateApproval(account, 'rejected')}
-                      disabled={busyId === account.id}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-line px-4 text-xs font-extrabold text-content-muted transition hover:bg-rose-50 hover:text-rose-700 active:scale-[.98] disabled:opacity-60 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
-                    >
-                      <X className="size-4" />
-                      Từ chối
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
         </section>
 
         <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm dark:shadow-none" aria-labelledby="account-access-title">
@@ -345,7 +251,8 @@ export const AccountManagementLivePage: React.FC = () => {
                   Chọn học sinh để điều chỉnh thời hạn sử dụng, bảo lưu hoặc xoá tài khoản khỏi hệ thống.
                 </p>
               </div>
-              <label className="relative block w-full lg:max-w-sm">
+              <div className="flex w-full items-center gap-2 lg:max-w-md">
+              <label className="relative block min-w-0 flex-1">
                 <span className="sr-only">Tìm tài khoản trong danh sách quyền sử dụng</span>
                 <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-content-muted" />
                 <input
@@ -356,8 +263,27 @@ export const AccountManagementLivePage: React.FC = () => {
                   type="search"
                 />
               </label>
+              <button
+                type="button"
+                onClick={() => void loadRequests()}
+                disabled={requestsLoading}
+                className="btn-secondary shrink-0 text-xs disabled:cursor-wait disabled:opacity-70"
+              >
+                <RefreshCw className={`size-4 ${requestsLoading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+                Làm mới
+              </button>
+              </div>
             </div>
           </header>
+
+          {requestsError && (
+            <div className="border-b border-line p-6 text-center">
+              <p className="text-sm text-red-700 dark:text-red-300">{requestsError}</p>
+              <button type="button" onClick={() => void loadRequests(true)} className="btn-secondary mt-4 text-xs">
+                Thử lại
+              </button>
+            </div>
+          )}
 
           {filteredActiveAccounts.length > 0 && (
             <div className="flex flex-col gap-3 border-b border-line bg-surface-elevated/60 p-4 xl:flex-row xl:items-center">
@@ -432,7 +358,7 @@ export const AccountManagementLivePage: React.FC = () => {
           {activeAccounts.length === 0 ? (
             <div className="p-8 text-center">
               <UsersRound className="mx-auto size-8 text-content-muted" />
-              <p className="mt-3 text-sm font-bold text-content">Chưa có học sinh đã phê duyệt</p>
+              <p className="mt-3 text-sm font-bold text-content">Chưa có tài khoản học sinh</p>
             </div>
           ) : filteredActiveAccounts.length === 0 ? (
             <div className="p-8 text-center">

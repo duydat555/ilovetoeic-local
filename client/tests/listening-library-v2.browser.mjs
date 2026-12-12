@@ -55,7 +55,7 @@ async function open({ coach = false, viewport, dark = false, empty = false, stat
   page.on('console', m => { if (m.type() === 'error' && !/503|Failed to load resource/.test(m.text())) errors.push(m.text()); });
   if (!process.env.LIVE) {
     await context.route('**/api/v1/**', r => r.fulfill({ status: 503, json: { detail: 'offline' } }));
-    await context.route('**/api/v1/auth/me', r => r.fulfill({ json: { user: { id: 'u1', name: 'Học viên', email: 'a@example.invalid', role: 'student', approvalStatus: 'approved', hasValidRankingName: true, xp: 0, streakDays: 0, longestStreak: 0, currentScore: 0, targetScore: 750 } } }));
+    await context.route('**/api/v1/auth/me', r => r.fulfill({ json: { user: { id: 'u1', name: 'Học viên', email: 'a@example.invalid', role: 'student', hasValidRankingName: true, xp: 0, streakDays: 0, longestStreak: 0, currentScore: 0, targetScore: 750 } } }));
     await context.route('**/api/v1/features/effective', r => r.fulfill({ json: { success: true, data: { flags: FLAGS, sources: {} } } }));
     await context.route('**/api/v1/listening/categories', r => r.fulfill({ json: { categories: [{ id: 'ets-2026', name: 'ETS 2026', order_index: 0, set_count: 12 }, { id: 'c', name: 'Công sở', order_index: 1, set_count: 5 }] } }));
     await context.route('**/api/v1/listening/tests-summary**', r => r.fulfill({ json: { success: true, year: 2026, tests: [{ testNumber: 1, title: 'Test 01', year: 2026, setCount: 4, sentenceCount: 100, partCounts: {}, completedSets: 1, completionRate: 25 }] } }));

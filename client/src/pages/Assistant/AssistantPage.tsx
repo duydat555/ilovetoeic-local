@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence } from 'framer-motion';
 import { Bot, PanelLeft, SquarePen } from 'lucide-react';
 import { BoneyardSkeleton } from '@/components/common/BoneyardSkeleton';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
@@ -6,6 +8,10 @@ import { Composer, MAX_MESSAGE } from '@/components/assistant/Composer';
 import { ConversationList } from '@/components/assistant/ConversationList';
 import { EmptyState } from '@/components/assistant/EmptyState';
 import { MessageView } from '@/components/assistant/MessageView';
+import { VoiceModeOverlay } from '@/components/assistant/VoiceModeOverlay';
+import { VoiceSummaryCard } from '@/components/assistant/VoiceSummaryCard';
+import { useAssistantVoice, type FinishedVoice } from '@/components/assistant/useAssistantVoice';
+import type { VoiceSummaryCardData } from '@/components/assistant/voiceHelpers';
 import type { ChatMessage } from '@/components/assistant/types';
 import { useAuth } from '@/context/AuthContext';
 import { assistantService, ChatHttpError, type ChatEvent, type ConversationSummary } from '@/services/assistant';
@@ -39,6 +45,9 @@ const AssistantPage: React.FC = () => {
   const [streaming, setStreaming] = useState(false);
   const [draft, setDraft] = useState('');
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Recap of the last spoken conversation: shown after the first `after` messages, only on this screen.
+  const [voiceSummary, setVoiceSummary] = useState<{ card: VoiceSummaryCardData; after: number } | null>(null);
+  const messagesRef = useRef<ChatMessage[]>([]);
 
   const abortRef = useRef<AbortController | null>(null);
   const activeIdRef = useRef<string | null>(null);
@@ -48,6 +57,7 @@ const AssistantPage: React.FC = () => {
   const nearBottom = useRef(true);
 
   useEffect(() => { activeIdRef.current = activeId; }, [activeId]);
+  useEffect(() => { messagesRef.current = messages; }, [messages]);
 
   const loadList = useCallback(async () => {
     setListError('');
@@ -61,7 +71,7 @@ const AssistantPage: React.FC = () => {
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (el && nearBottom.current) el.scrollTop = el.scrollHeight;
-  }, [messages, opening]);
+  }, [messages, opening, voiceSummary]);
 
   const onScroll = () => {
     const el = scrollRef.current;
@@ -153,6 +163,7 @@ const AssistantPage: React.FC = () => {
     activeIdRef.current = null;
     setActiveId(null);
     setMessages([]);
+    setVoiceSummary(null);
     setOpening(false);
     setOpenError('');
     setSheetOpen(false);
@@ -166,6 +177,7 @@ const AssistantPage: React.FC = () => {
     activeIdRef.current = id;
     setActiveId(id);
     setMessages([]);
+    setVoiceSummary(null);
     setOpenError('');
     setOpening(true);
     nearBottom.current = true;
@@ -191,6 +203,32 @@ const AssistantPage: React.FC = () => {
     setConversations((list) => list.filter((c) => c.id !== id));
     if (id === activeIdRef.current) startNew();
   };
+
+  const onVoiceFinished = useCallback(async ({ conversationId, card }: FinishedVoice) => {
+    nearBottom.current = true;
+    const req = ++openRequest.current;
+    if (conversationId) {
+      activeIdRef.current = conversationId;
+      setActiveId(conversationId);
+      try {
+        // The spoken turns were saved as chat messages: load them so they read like any other turn.
+        const detail = await assistantService.get(conversationId);
+        if (req !== openRequest.current) return;
+        const loaded = detail.messages.map((m) => ({ id: uid(), role: m.role, content: m.content }));
+        setMessages(loaded);
+        setOpenError('');
+        setVoiceSummary({ card, after: loaded.length });
+      } catch {
+        if (req !== openRequest.current) return;
+        setVoiceSummary({ card, after: messagesRef.current.length });
+      }
+      void loadList();
+    } else {
+      setVoiceSummary({ card, after: messagesRef.current.length });
+    }
+  }, [loadList]);
+
+  const voice = useAssistantVoice({ conversationId: activeId, onFinished: (r) => void onVoiceFinished(r) });
 
   const activeTitle = conversations.find((c) => c.id === activeId)?.title;
   const lastAssistantIndex = (() => { for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === 'assistant') return i; return -1; })();
@@ -240,23 +278,45 @@ const AssistantPage: React.FC = () => {
               <p className="text-sm font-semibold text-content-muted">{openError}</p>
               <button type="button" onClick={() => activeId && void openConversation(activeId)} className="mt-3 text-sm font-bold text-brand-700 hover:underline dark:text-brand-300">Thử lại</button>
             </div>
-          ) : messages.length === 0 ? (
+          ) : messages.length === 0 && !voiceSummary ? (
             <EmptyState onPick={(t) => send(t)} name={firstName} />
           ) : (
             <div className="mx-auto w-full max-w-3xl space-y-6" aria-live="polite" aria-relevant="additions text">
               {messages.map((m, i) => (
-                <MessageView
-                  key={m.id} message={m} isLast={i === lastAssistantIndex && i === messages.length - 1} busy={streaming}
-                  onRegenerate={regenerate}
-                  onPlanState={(id, s) => patchMessage(id, (x) => ({ ...x, planState: s }))}
-                />
+                <React.Fragment key={m.id}>
+                  <MessageView
+                    message={m} isLast={i === lastAssistantIndex && i === messages.length - 1 && !voiceSummary} busy={streaming}
+                    onRegenerate={regenerate}
+                    onPlanState={(id, s) => patchMessage(id, (x) => ({ ...x, planState: s }))}
+                  />
+                  {voiceSummary && voiceSummary.after === i + 1 && i < messages.length - 1 && (
+                    <VoiceSummaryCard data={voiceSummary.card} onContinue={voice.open} continueDisabled={streaming} />
+                  )}
+                </React.Fragment>
               ))}
+              {voiceSummary && voiceSummary.after >= messages.length && (
+                <VoiceSummaryCard data={voiceSummary.card} onContinue={voice.open} continueDisabled={streaming} />
+              )}
             </div>
           )}
         </div>
 
-        <Composer value={draft} onChange={setDraft} onSend={() => send(draft)} onStop={stop} streaming={streaming} autoFocusKey={activeId} />
+        <Composer value={draft} onChange={setDraft} onSend={() => send(draft)} onStop={stop} streaming={streaming} autoFocusKey={activeId} onVoiceMode={voice.open} voiceDisabled={streaming || opening} />
       </section>
+
+      {createPortal(<AnimatePresence>
+        {voice.overlayOpen && (
+          <VoiceModeOverlay
+            key="voice-mode"
+            state={voice.state} settings={voice.settings} getLevel={voice.getLevel}
+            onSettingsChange={voice.changeSettings}
+            onToggleMute={() => voice.setMuted(!voice.state.muted)}
+            onEnd={voice.finish}
+            onRetry={() => { voice.leave(); voice.open(); }}
+            onClose={voice.leave}
+          />
+        )}
+      </AnimatePresence>, document.body)}
     </div>
   );
 };

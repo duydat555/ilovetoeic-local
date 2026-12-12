@@ -11,6 +11,10 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    host: true
+    host: true,
+    fs: {
+      // Both host development and the /app container import shared contracts.
+      allow: [__dirname, path.resolve(__dirname, '../packages')],
+    },
   }
 });

@@ -1,17 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertCircle,
-  CheckCircle2,
-  ChevronRight,
-  HelpCircle,
-  Lightbulb,
-  RotateCcw,
-  Send,
-  Volume2,
-} from 'lucide-react';
+import { ArrowRight, Check, Lightbulb, RotateCcw, Square, Volume2 } from 'lucide-react';
 import type { ListeningSentence } from '../../../types';
 import { soundFX } from '../../../utils/soundEffects';
-import { useLanguage } from '../../../context/LanguageContext';
+import { ScoreRing, Kbd } from '../shadowing/parts';
+import { scoreLabel } from '../shadowing/shadowLogic';
 
 export interface DictationFillBlankModeProps {
   sentence: ListeningSentence;
@@ -25,6 +17,11 @@ export interface DictationFillBlankModeProps {
   onPlayWordAudio?: (start: number, end: number) => void;
   onNextSentence?: () => void;
   hasNextSentence?: boolean;
+  /** Lesson shell extras (design: Nghe / Gợi ý / Kiểm tra row, translation, header tags). */
+  onListen?: () => void;
+  translationOn?: boolean;
+  headerLabel?: string;
+  repLabel?: string | null;
 }
 
 interface WordToken {
@@ -54,8 +51,11 @@ export const DictationFillBlankMode: React.FC<DictationFillBlankModeProps> = ({
   onPlayWordAudio,
   onNextSentence,
   hasNextSentence = false,
+  onListen,
+  translationOn = true,
+  headerLabel,
+  repLabel,
 }) => {
-  const { language } = useLanguage();
   const [inputs, setInputs] = useState<Record<number, string>>({});
   const [hintsUsed, setHintsUsed] = useState(0);
   const [revealedChars, setRevealedChars] = useState<Record<number, number>>({});
@@ -63,6 +63,8 @@ export const DictationFillBlankMode: React.FC<DictationFillBlankModeProps> = ({
   const [isRedoing, setIsRedoing] = useState(false);
   const [showFeedback, setShowFeedback] = useState(isCompletedAlready);
   const inputRefs = useRef<Record<number, HTMLInputElement | null>>({});
+  // True once the learner submitted in this session: keep what they typed (wrong blanks stay visible).
+  const submittedHereRef = useRef(false);
 
   const isSentenceCompleted = !isRedoing && (isSubmitted || isCompletedAlready);
 
@@ -170,6 +172,7 @@ export const DictationFillBlankMode: React.FC<DictationFillBlankModeProps> = ({
 
   // Initialize inputs when sentence changes
   useEffect(() => {
+    if (submittedHereRef.current) return;
     if (isCompletedAlready && !isRedoing) {
       // Prefill with exact answers if completed
       const prefilled: Record<number, string> = {};
@@ -208,6 +211,9 @@ export const DictationFillBlankMode: React.FC<DictationFillBlankModeProps> = ({
 
   const handleComplete = useCallback(() => {
     if (isSentenceCompleted) return;
+    submittedHereRef.current = true;
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active.tagName === 'INPUT') active.blur();
     setIsSubmitted(true);
     setIsRedoing(false);
     setShowFeedback(true);
@@ -220,9 +226,20 @@ export const DictationFillBlankMode: React.FC<DictationFillBlankModeProps> = ({
     } else {
       soundFX.playWrong();
     }
-    const finalScore = Math.max(1, 10 - hintsUsed);
-    onComplete(finalScore, hintsUsed);
+    // Chỉ ghi nhận "đạt" khi điền đúng mọi ô; nộp trống hoặc sai chỉ cho xem đáp án, không tính tiến độ.
+    if (allCorrect) {
+      const finalScore = Math.max(1, 10 - hintsUsed);
+      onComplete(finalScore, hintsUsed);
+    }
   }, [hintsUsed, inputs, isSentenceCompleted, onComplete, tokens]);
+
+  // Auto-submit runs on a timer: always call the latest handler (it must see the final typed word).
+  const handleCompleteRef = useRef(handleComplete);
+  handleCompleteRef.current = handleComplete;
+  const autoSubmitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (autoSubmitTimer.current) clearTimeout(autoSubmitTimer.current);
+  }, []);
 
   // Handle single input change and auto-focus next
   const handleInputChange = (idx: number, cleanTarget: string, value: string) => {
@@ -251,7 +268,8 @@ export const DictationFillBlankMode: React.FC<DictationFillBlankModeProps> = ({
       });
 
       if (allCorrect) {
-        setTimeout(handleComplete, 200);
+        if (autoSubmitTimer.current) clearTimeout(autoSubmitTimer.current);
+        autoSubmitTimer.current = setTimeout(() => handleCompleteRef.current(), 200);
       }
     }
   };
@@ -290,6 +308,7 @@ export const DictationFillBlankMode: React.FC<DictationFillBlankModeProps> = ({
   };
 
   const handleReset = () => {
+    submittedHereRef.current = false;
     setIsRedoing(true);
     setInputs({});
     setRevealedChars({});
@@ -316,319 +335,138 @@ export const DictationFillBlankMode: React.FC<DictationFillBlankModeProps> = ({
     }
   };
 
+  const accuracy = totalBlanks > 0 ? Math.round((correctCount / totalBlanks) * 100) : 100;
+  const label = scoreLabel(accuracy);
+  const blankClass = (idx: number, cleanWord: string) => {
+    if (!isSentenceCompleted) return 'sh-blank';
+    return `sh-blank ${normalizeWord(inputs[idx] || '') === cleanWord ? 'sh-ok' : 'sh-bad'}`;
+  };
+
+  const focusNextBlank = (idx: number) => {
+    const next = tokens.find((t) => t.isTarget && t.targetIndex !== undefined && t.targetIndex > idx);
+    if (next && next.targetIndex !== undefined && inputRefs.current[next.targetIndex]) {
+      inputRefs.current[next.targetIndex]?.focus();
+    } else {
+      handleComplete();
+    }
+  };
+
   return (
-    <div className="space-y-4" onKeyDown={handleKeyDown}>
-      {/* Top status bar: blanks progress + hint button + reset button */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-line bg-surface-elevated/40 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-extrabold text-content">
-            {language === 'en' ? 'Fill in heard words:' : 'Điền từ đã nghe:'}
-          </span>
-          <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-xs font-black text-accent-strong tabular-nums">
-            {correctCount} / {totalBlanks} {language === 'en' ? 'correct' : 'từ đúng'}
-          </span>
-          {hintsUsed > 0 && (
-            <span className="text-[11px] font-semibold text-content-muted">
-              {language === 'en' ? `(-${hintsUsed} hint penalty)` : `(-${hintsUsed} điểm gợi ý)`}
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleUseHint}
-            disabled={isSentenceCompleted || correctCount === totalBlanks}
-            title={language === 'en' ? 'Show hint for next character (-1 pt)' : 'Xem gợi ý ký tự tiếp theo (Trừ 1 điểm)'}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-bold text-amber-600 transition hover:bg-amber-500/20 active:scale-95 disabled:opacity-40 dark:text-amber-400"
-          >
-            <Lightbulb className="size-3.5" />
-            <span>{language === 'en' ? 'Hint' : 'Gợi ý'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleReset}
-            title={language === 'en' ? 'Restart this sentence' : 'Làm lại câu này từ đầu'}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-xs font-bold text-content-muted transition hover:bg-surface-hover hover:text-content active:scale-95"
-          >
-            <RotateCcw className="size-3.5" />
-            <span>{language === 'en' ? 'Reset' : 'Xoá làm lại'}</span>
-          </button>
-        </div>
+    <article className="sh-card sh-scard" onKeyDown={handleKeyDown} data-testid="dictation-card">
+      <div className="sh-scard-h">
+        <span className="sh-eyebrow sh-num">{headerLabel}</span>
+        <span className="sh-sp" />
+        {repLabel && <span className="sh-tag sh-warn sh-num">{repLabel}</span>}
       </div>
 
-      {/* Main sentence text container with inline inputs and real-time karaoke */}
-      <div className="rounded-2xl border border-line bg-surface p-5 sm:p-7 shadow-sm">
-        <div className="leading-loose text-base sm:text-lg font-medium text-content select-none">
-          {tokens.map((token) => {
-            if (token.wordIndex === -1) {
-              return (
-                <span key={token.id} className="whitespace-pre">
-                  {token.original}
-                </span>
-              );
-            }
+      <div className={`sh-stext ${isPlaying ? 'sh-modelplay' : ''}`}>
+        {tokens.map((token) => {
+          if (token.wordIndex === -1) return <React.Fragment key={token.id}>{' '}</React.Fragment>;
+          const isWordActive = isPlaying && activeWordIndex !== -1 && token.wordIndex === activeWordIndex;
+          const isWordPassed = isPlaying && activeWordIndex !== -1 && token.wordIndex < activeWordIndex;
+          const wordClass = `sh-w ${isWordActive ? 'sh-cur' : isWordPassed ? 'sh-said' : ''}`;
 
-            const isWordActive =
-              activeWordIndex !== undefined &&
-              activeWordIndex !== -1 &&
-              token.wordIndex === activeWordIndex;
-            const isWordPassed =
-              activeWordIndex !== undefined &&
-              activeWordIndex !== -1 &&
-              token.wordIndex < activeWordIndex;
-            const hasTimestamp = Boolean(token.timestamp);
-
-            const wordDuration = token.timestamp
-              ? Math.max(0.08, token.timestamp.end - token.timestamp.start)
-              : 0.2;
-
-            if (!token.isTarget) {
-              return (
-                <button
-                  key={`${token.id}-${isWordActive}`}
-                  type="button"
-                  onClick={() => {
-                    if (token.timestamp && onJumpToWord) {
-                      onJumpToWord(token.timestamp.start);
-                    }
-                  }}
-                  disabled={!hasTimestamp}
-                  title={
-                    hasTimestamp
-                      ? `Tua đến "${token.original.trim()}" (${token.timestamp?.start.toFixed(2)}s)`
-                      : undefined
-                  }
-                  className={`relative inline-block overflow-hidden rounded-lg px-2 py-0.5 mx-0.5 my-0.5 text-left transition-all duration-150 cursor-pointer ${
-                    isWordActive
-                      ? 'bg-accent/20 border border-accent/40 text-accent-strong font-black ring-1 ring-accent/30 shadow-xs scale-105'
-                      : 'text-content font-bold border border-transparent hover:bg-surface-elevated'
-                  }`}
-                >
-                  {/* Active sweep runner with accent design tokens */}
-                  {isWordActive && (
-                    <span
-                      className="pointer-events-none absolute inset-y-0 left-0 rounded-md bg-accent/30 dark:bg-accent/40"
-                      style={{
-                        animation: `karaoke-sweep ${wordDuration}s linear forwards`,
-                        animationPlayState: isPlaying ? 'running' : 'paused',
-                      }}
-                    />
-                  )}
-                  <span className="relative z-10">{token.original}</span>
-                </button>
-              );
-            }
-
-            const idx = token.targetIndex!;
-            const currentVal = inputs[idx] || '';
-            const isWordCorrect = normalizeWord(currentVal) === token.cleanWord;
-            const inputWidth = Math.max(76, token.cleanWord.length * 13 + 28);
-
-            // When sentence is completed/submitted: karaoke sweeps through filled blanks too
-            if (isSentenceCompleted) {
-              const wordText = currentVal || token.cleanWord;
-              return (
-                <span
-                  key={token.id}
-                  className="inline-flex items-center whitespace-nowrap align-middle px-0.5 my-0.5"
-                >
-                  {token.prefix && <span className="font-bold mr-0.5">{token.prefix}</span>}
-                  <button
-                    key={`${token.id}-${isWordActive}`}
-                    type="button"
-                    onClick={() => {
-                      if (token.timestamp && onJumpToWord) {
-                        onJumpToWord(token.timestamp.start);
-                      }
-                    }}
-                    title={
-                      hasTimestamp
-                        ? `Tua đến "${token.cleanWord}" (${token.timestamp?.start.toFixed(2)}s)`
-                        : undefined
-                    }
-                    className={`relative inline-flex items-center gap-1 overflow-hidden rounded-lg px-2 py-0.5 mx-0.5 my-0.5 text-left transition-all duration-150 cursor-pointer ${
-                      isWordActive
-                        ? 'bg-accent/20 border border-accent/40 text-accent-strong font-black ring-1 ring-accent/30 shadow-xs scale-105'
-                        : 'text-content font-bold border border-transparent hover:bg-surface-elevated'
-                    }`}
-                  >
-                    {/* Active sweep runner with accent design tokens */}
-                    {isWordActive && (
-                      <span
-                        className="pointer-events-none absolute inset-y-0 left-0 rounded-md bg-accent/30 dark:bg-accent/40"
-                        style={{
-                          animation: `karaoke-sweep ${wordDuration}s linear forwards`,
-                          animationPlayState: isPlaying ? 'running' : 'paused',
-                        }}
-                      />
-                    )}
-                    <span className="relative z-10">{wordText}</span>
-                    {isWordCorrect && (
-                      <CheckCircle2 className="relative z-10 size-3 text-positive shrink-0" />
-                    )}
-                  </button>
-                  {token.suffix && <span className="font-bold ml-0.5">{token.suffix}</span>}
-                </span>
-              );
-            }
-
-            // Normal exercise mode: inline input with smooth karaoke indicator
+          if (!token.isTarget) {
             return (
               <span
                 key={token.id}
-                className="inline-flex items-center whitespace-nowrap align-middle px-1 my-0.5"
+                className={wordClass}
+                onClick={() => { if (token.timestamp && onJumpToWord) onJumpToWord(token.timestamp.start); }}
               >
-                {token.prefix && <span className="font-bold mr-0.5">{token.prefix}</span>}
-                <div
-                  className={`relative inline-block align-baseline transition-all group/blank ${
-                    isWordActive ? 'z-20' : 'hover:z-20 focus-within:z-20'
-                  }`}
-                >
-                  <input
-                    ref={(el) => {
-                      inputRefs.current[idx] = el;
-                    }}
-                    type="text"
-                    autoComplete="off"
-                    autoCorrect="off"
-                    autoCapitalize="off"
-                    spellCheck="false"
-                    disabled={isSentenceCompleted}
-                    style={{ width: `${inputWidth}px` }}
-                    value={currentVal}
-                    placeholder=""
-                    onChange={(e) => handleInputChange(idx, token.cleanWord, e.target.value)}
-                    className={`border-2 border-transparent border-b-line rounded-xl bg-surface-elevated/70 pl-2 pr-6 py-0.5 text-center text-sm sm:text-base font-bold transition-all duration-150 ${
-                      isWordActive
-                        ? 'border-b-accent bg-accent/10 text-accent-strong ring-1 ring-accent/30'
-                        : 'text-content hover:border-b-accent/50'
-                    } focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/20 focus:outline-none`}
-                  />
-                  {/* Underline progress sweep indicator while audio speaks this blank */}
-                  {isWordActive && (
-                    <span
-                      className="absolute bottom-0 left-0 h-0.5 bg-accent pointer-events-none rounded-full"
-                      style={{
-                        animation: `karaoke-sweep ${wordDuration}s linear forwards`,
-                        animationPlayState: isPlaying ? 'running' : 'paused',
-                      }}
-                    />
-                  )}
-                  {isWordCorrect && (
-                    <CheckCircle2 className="absolute -right-1.5 -top-1.5 size-3.5 rounded-full bg-surface text-positive z-20" />
-                  )}
-                  {hasTimestamp && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (token.timestamp && onPlayWordAudio) {
-                          onPlayWordAudio(token.timestamp.start, token.timestamp.end);
-                        } else if (token.timestamp && onJumpToWord) {
-                          onJumpToWord(token.timestamp.start);
-                        }
-                      }}
-                      title={`Tua nghe lại ô này (${token.timestamp!.start.toFixed(2)}s)`}
-                      className={`absolute right-1 top-1/2 -translate-y-1/2 z-10 grid size-[18px] place-items-center rounded-full border transition-all hover:scale-110 active:scale-95 ${
-                        isWordActive
-                          ? 'border-accent bg-accent text-accent-contrast scale-110 ring-2 ring-accent/30 shadow-xs'
-                          : 'border-line bg-surface-elevated text-content-muted opacity-70 group-hover/blank:opacity-100 hover:text-content'
-                      }`}
-                    >
-                      <Volume2 className="size-2.5" />
-                    </button>
-                  )}
-                </div>
-                {token.suffix && <span className="font-bold ml-0.5">{token.suffix}</span>}
+                {token.original}
               </span>
             );
-          })}
-        </div>
+          }
+
+          const idx = token.targetIndex!;
+          const currentVal = inputs[idx] || '';
+          const wrong = isSentenceCompleted && normalizeWord(currentVal) !== token.cleanWord;
+          return (
+            <React.Fragment key={token.id}>
+              {token.prefix}
+              <input
+                ref={(el) => { inputRefs.current[idx] = el; }}
+                type="text"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                readOnly={isSentenceCompleted}
+                value={currentVal}
+                style={{ width: `${token.cleanWord.length * 0.62 + 1.4}em` }}
+                aria-label={`Ô trống ${idx + 1}`}
+                className={blankClass(idx, token.cleanWord)}
+                onChange={(e) => handleInputChange(idx, token.cleanWord, e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+                    e.preventDefault();
+                    focusNextBlank(idx);
+                  }
+                }}
+              />
+              {wrong && <span className="sh-ans" data-testid="right-answer">{token.cleanWord}</span>}
+              {token.suffix}
+            </React.Fragment>
+          );
+        })}
       </div>
+      <p className={`sh-svi ${translationOn ? '' : 'sh-off'}`}>{sentence.translationVi}</p>
 
-      {/* Manual Submit Button & Shortcuts note */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <span className="text-[11px] font-semibold text-content-muted">
-          {language === 'en' ? (
-            <>Tip: Press <kbd className="rounded bg-surface-elevated px-1 py-0.5">Ctrl+Enter</kbd> to submit, or auto-submits when all blanks are correct.</>
-          ) : (
-            <>Mẹo: Phím <kbd className="rounded bg-surface-elevated px-1 py-0.5">Ctrl+Enter</kbd> để nộp, hệ thống sẽ tự nộp khi điền đúng hết.</>
-          )}
-        </span>
-
-        {!isSentenceCompleted ? (
-          <button
-            type="button"
-            onClick={handleComplete}
-            className="btn-primary justify-center gap-1.5 text-xs sm:w-auto"
-          >
-            <Send className="size-3.5" />
-            <span>{language === 'en' ? 'Submit (Ctrl+Enter)' : 'Nộp bài (Ctrl+Enter)'}</span>
-          </button>
-        ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2 w-full sm:w-auto">
-            <div className="flex items-center gap-2">
-              <span className="flex items-center gap-1 text-xs font-bold text-positive">
-                <CheckCircle2 className="size-3.5" /> {language === 'en' ? 'Sentence completed!' : 'Đã hoàn thành câu này!'}
-              </span>
-              {onOpenNotes && (
-                <button
-                  type="button"
-                  onClick={() => onOpenNotes(sentence.wordsToFill?.[0])}
-                  className="btn-secondary text-xs"
-                >
-                  {language === 'en' ? 'Vocabulary Notes' : 'Ghi chú từ vựng'}
-                </button>
-              )}
-            </div>
-            {hasNextSentence && onNextSentence && (
-              <button
-                type="button"
-                onClick={onNextSentence}
-                className="btn-primary text-xs ml-auto flex items-center gap-1 shadow-sm"
-              >
-                <span>{language === 'en' ? 'Next Sentence' : 'Câu tiếp theo'}</span>
-                <ChevronRight className="size-3.5" />
-              </button>
-            )}
+      {!isSentenceCompleted ? (
+        <>
+          <div className="sh-actions">
+            <button type="button" className="sh-btn sh-listen" onClick={onListen} data-testid="listen-btn">
+              {isPlaying ? <Square className="size-5" fill="currentColor" /> : <Volume2 className="size-5" />}
+              {isPlaying ? 'Dừng' : 'Nghe'} <Kbd className="sh-d-only">Space</Kbd>
+            </button>
+            <button type="button" className="sh-btn sh-listen" onClick={handleUseHint} disabled={correctCount === totalBlanks} data-testid="hint-btn">
+              <Lightbulb className="size-5" />Gợi ý
+            </button>
+            <button type="button" className="sh-btn sh-primary sh-listen" style={{ marginLeft: 'auto' }} onClick={handleComplete} data-testid="check-btn">
+              <Check className="size-5" />Kiểm tra <Kbd className="sh-d-only" >Ctrl Enter</Kbd>
+            </button>
           </div>
-        )}
-      </div>
-
-      {/* Translation & Answer Breakdown when submitted or feedback shown */}
-      {showFeedback && (
-        <div className="rounded-2xl border border-positive/30 bg-positive/5 p-4 sm:p-5 space-y-2.5">
-          <div className="flex items-center gap-2 text-xs font-black text-positive">
-            <CheckCircle2 className="size-4" />
-            <span>{language === 'en' ? 'Vietnamese Meaning & Answer Key:' : 'Bản dịch nghĩa và đáp án chuẩn:'}</span>
-          </div>
-
-          {sentence.phoneticUs && (
-            <div className="flex items-center gap-2 text-xs font-mono text-accent-strong">
-              <span className="font-sans font-bold text-content-muted">{language === 'en' ? 'Phonetics:' : 'Phát âm chuẩn:'}</span>
-              <span>/{sentence.phoneticUs}/</span>
-            </div>
-          )}
-
-          <p className="text-xs sm:text-sm leading-relaxed text-content">
-            {sentence.translationVi}
+          <p className="sh-extend">
+            Nghe câu, gõ các từ còn thiếu vào ô trống. Bấm <b>Gợi ý</b> để hiện thêm chữ cái
+            {hintsUsed > 0 && <> (đã dùng {hintsUsed} gợi ý, trừ {hintsUsed} điểm)</>}.
           </p>
-
-          <div className="flex flex-wrap gap-2 border-t border-line/60 pt-3 text-xs">
-            <span className="font-extrabold text-content-muted">{language === 'en' ? 'Key Target Words:' : 'Các từ trọng điểm:'}</span>
-            {sentence.wordsToFill?.map((w) => (
-              <span
-                key={w}
-                className="rounded-lg bg-surface px-2 py-0.5 font-bold text-accent-strong ring-1 ring-line"
-              >
-                {w}
-              </span>
-            ))}
+        </>
+      ) : (
+        <div className="sh-result-wrap sh-open">
+          <div>
+            <div className="sh-result" data-testid="dictation-result">
+              <ScoreRing score={accuracy} tone={label.ring} />
+              <div className="sh-rinfo">
+                <h3>{label.label}<span className={`sh-tag sh-${label.tone} sh-num`}>{correctCount}/{totalBlanks} ô đúng</span></h3>
+                <p>
+                  {correctCount === totalBlanks
+                    ? 'Bạn nghe rất chuẩn!'
+                    : 'Từ đúng hiện ở ô màu xanh bên cạnh các ô sai. Câu này chưa được tính, bấm Làm lại để thử lại.'}
+                  {sentence.phoneticUs && <> Phát âm chuẩn: /{sentence.phoneticUs}/.</>}
+                </p>
+              </div>
+              <div className="sh-ractions">
+                <button type="button" className="sh-btn" onClick={onListen}>
+                  <Volume2 className="size-5" />Nghe lại
+                </button>
+                <button type="button" className="sh-btn" onClick={handleReset} data-testid="redo-btn">
+                  <RotateCcw className="size-5" />Làm lại
+                </button>
+                {onOpenNotes && (
+                  <button type="button" className="sh-btn" onClick={() => onOpenNotes(sentence.wordsToFill?.[0])}>
+                    Ghi chú từ vựng
+                  </button>
+                )}
+                {hasNextSentence && onNextSentence && (
+                  <button type="button" className="sh-btn sh-primary" onClick={onNextSentence} data-testid="next-btn">
+                    Câu tiếp <ArrowRight className="size-4" />
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}
-    </div>
+    </article>
   );
 };

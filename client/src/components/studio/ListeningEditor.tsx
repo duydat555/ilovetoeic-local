@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowLeft, Download, FileUp, Languages, Loader2, Merge, Pause, Play, Plus, Redo2, Repeat, Save, Scissors, Trash2, Undo2, UploadCloud, ZoomIn, ZoomOut,
+  ArrowLeft, Download, FileUp, ImagePlus, Languages, Loader2, Merge, Pause, Play, Plus, Redo2, Repeat, Save, Scissors, Trash2, Undo2, UploadCloud, Video, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { studioService, type StudioProject } from '../../services/studio';
 import { listeningService } from '../../services/listening';
 import type { ListeningCategory } from '../../types';
 import { normalizeMediaUrl } from '../../utils/mediaUrl';
 import { Timeline } from './Timeline';
+import { YouTubeStage } from './YouTubeStage';
 import { StudioDialog } from './StudioDialog';
 import { useWaveform } from './useWaveform';
 import {
@@ -27,6 +28,7 @@ export const ListeningEditor: React.FC<Props> = ({ project, onProjectChange }) =
   const readOnly = project.status === 'published';
   const mediaUrl = normalizeMediaUrl(project.mediaUrl);
   const isVideo = project.mediaType === 'video';
+  const youtubeId = (project.data.source_video_url || '').match(/[?&]v=([A-Za-z0-9_-]{11})/)?.[1] ?? null;
   const duration = project.duration || Math.max(1, ...(project.data.segments ?? []).map((s) => s.end));
 
   // ---- segments with undo / redo
@@ -257,6 +259,13 @@ export const ListeningEditor: React.FC<Props> = ({ project, onProjectChange }) =
 
   return (
     <div className="space-y-5">
+      {project.data.source_video_url && (
+        <p className="rounded-lg border border-border bg-surface-subtle px-3 py-2 text-xs text-content-muted">
+          Video YouTube sẽ được giữ lại cho người học:{' '}
+          <a href={project.data.source_video_url} target="_blank" rel="noreferrer" className="font-bold text-primary underline">{project.data.source_video_url}</a>
+          . Sửa nội dung hoặc thời gian của một câu sẽ xóa mốc thời gian từng từ của câu đó.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <Link to="/admin/studio" className={button}><ArrowLeft className="size-4" /> Danh sách</Link>
         <input aria-label="Tên bài" value={title} onChange={(e) => setTitle(e.target.value)} disabled={readOnly} className={`${field} max-w-md font-bold`} />
@@ -282,8 +291,10 @@ export const ListeningEditor: React.FC<Props> = ({ project, onProjectChange }) =
       {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">{error}</p>}
       {project.error && !error && <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{project.error}</p>}
 
-      <div className={isVideo ? 'grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : ''}>
-        {isVideo ? (
+      <div className={isVideo || youtubeId ? 'grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : ''}>
+        {youtubeId ? (
+          <YouTubeStage videoId={youtubeId} mediaRef={media} onPlayingChange={setPlaying} />
+        ) : isVideo ? (
           <video ref={(el) => { media.current = el; }} src={mediaUrl} playsInline preload="auto" className="aspect-video w-full rounded-2xl bg-black"
             onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
         ) : (
@@ -314,6 +325,8 @@ export const ListeningEditor: React.FC<Props> = ({ project, onProjectChange }) =
           {notice && <p role="status" className="text-xs font-semibold text-content-muted">{notice}</p>}
         </div>
       </div>
+
+      <CoverPanel project={project} readOnly={readOnly} isVideo={isVideo} onProjectChange={onProjectChange} onError={setError} />
 
       <div ref={frame}><Timeline
         duration={duration} segments={segments} selectedId={selectedId} currentTime={time} pxPerSecond={zoom || 60} peaks={peaks}
@@ -420,5 +433,52 @@ const WordsInput: React.FC<{ value: string[]; text: string; disabled?: boolean; 
         onBlur={() => onCommit(draft.split(',').map((w) => w.trim()).filter(Boolean).slice(0, 8))} />
       {missing.length > 0 && <span className="mt-1 block text-[11px] font-semibold text-amber-600">Không thấy trong câu: {missing.join(', ')}</span>}
     </>
+  );
+};
+
+/** Thumbnail of the lesson (shown in the learners' library) and a reminder of how the media will be published. */
+const CoverPanel: React.FC<{
+  project: StudioProject;
+  readOnly: boolean;
+  isVideo: boolean;
+  onProjectChange: (project: StudioProject) => void;
+  onError: (message: string) => void;
+}> = ({ project, readOnly, isVideo, onProjectChange, onError }) => {
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const cover = normalizeMediaUrl(project.coverUrl);
+  const youtube = Boolean(project.data.source_video_url);
+  const run = async (task: () => Promise<StudioProject>) => {
+    setBusy(true);
+    onError('');
+    try {
+      onProjectChange({ ...(await task()), data: { ...project.data } });
+    } catch (e) {
+      onError(e instanceof Error ? e.message : 'Không đổi được ảnh bìa.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const how = youtube ? 'Học viên xem video YouTube kèm phụ đề.' : isVideo ? 'Học viên xem được video của tệp này.' : 'Bài chỉ có âm thanh, ảnh bìa là hình đại diện.';
+  return (
+    <section className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-surface p-3" aria-label="Ảnh bìa bài luyện nghe" data-testid="cover-panel">
+      <span className="relative flex aspect-video w-40 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-elevated text-content-muted">
+        {cover ? <img src={cover} alt="Ảnh bìa của bài" className="size-full object-cover" draggable={false} /> : isVideo || youtube ? <Video className="size-6" aria-hidden="true" /> : <ImagePlus className="size-6" aria-hidden="true" />}
+      </span>
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="text-sm font-extrabold">Ảnh bìa</p>
+        <p className="text-xs text-content-muted">{cover ? 'Hiện ở thư viện luyện nghe của học viên.' : 'Chưa có ảnh bìa. Bạn có thể tải một ảnh JPG, PNG hoặc WebP (tối đa 4 MB).'} {how}</p>
+        {!readOnly && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Chọn ảnh bìa" tabIndex={-1}
+              onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void run(() => studioService.uploadCover(project.id, file)); }} />
+            <button type="button" className={button} disabled={busy} onClick={() => input.current?.click()}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />} {cover ? 'Đổi ảnh' : 'Tải ảnh lên'}
+            </button>
+            {cover && <button type="button" className={button} disabled={busy} onClick={() => void run(() => studioService.removeCover(project.id))}><Trash2 className="size-4" /> Bỏ ảnh</button>}
+          </div>
+        )}
+      </div>
+    </section>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AudioLines, FileQuestion, Link2, Loader2, Trash2, Upload } from 'lucide-react';
+import { AudioLines, FileQuestion, Headphones, Link2, Loader2, Trash2, Upload, Video } from 'lucide-react';
+import { normalizeMediaUrl } from '../../utils/mediaUrl';
 import { studioService, type StudioProjectSummary } from '../../services/studio';
 import { StudioDialog } from '../../components/studio/StudioDialog';
 import { BoneyardSkeleton } from '../../components/common/BoneyardSkeleton';
@@ -188,6 +189,12 @@ export const StudioPage: React.FC = () => {
         <ul className="mt-3 divide-y divide-line">
           {projects?.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
+              {p.kind === 'listening' && (
+                <span className="relative flex h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-elevated text-content-muted" aria-hidden="true">
+                  {p.coverUrl ? <img src={normalizeMediaUrl(p.coverUrl)} alt="" className="size-full object-cover" loading="lazy" draggable={false} />
+                    : p.mediaType === 'video' ? <Video className="size-5" /> : <Headphones className="size-5" />}
+                </span>
+              )}
               <button type="button" className="min-w-0 flex-1 text-left" onClick={() => navigate(`/admin/studio/${p.id}`)} disabled={p.status === 'processing'}>
                 <span className="block truncate text-sm font-bold">{p.title}</span>
                 <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-content-muted">

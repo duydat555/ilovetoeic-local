@@ -57,7 +57,8 @@ export const useVoiceSession = (settings: VoiceSettings) => {
     if (event.type === 'summary') window.setTimeout(teardown, 0); // the conversation is over: free mic and speaker
   }, [teardown]);
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (override?: VoiceSettings) => {
+    const active = override ?? settings;
     if (stateRef.current.phase === 'connecting' || stateRef.current.phase === 'live') return;
     dispatch({ type: 'connect' });
     try {
@@ -73,7 +74,7 @@ export const useVoiceSession = (settings: VoiceSettings) => {
       // and an onopen attached afterwards would never fire.
       let started = false;
       socket.onopen = () => {
-        const { captions: _captions, ...serverSettings } = settings;
+        const { captions: _captions, ...serverSettings } = active;
         socket.send(JSON.stringify({ type: 'start', token: aiService.getToken(), settings: serverSettings }));
         started = true;
       };

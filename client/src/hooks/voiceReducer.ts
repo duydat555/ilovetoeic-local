@@ -62,6 +62,7 @@ export interface ServerEvent {
   tip?: string;
   conversationId?: string | null;
   summary_available?: boolean;
+  error?: string;
 }
 
 export type VoiceAction =

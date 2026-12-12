@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from 'react';
-import { CheckCircle2, ChevronRight, RotateCcw, XCircle } from 'lucide-react';
+import React, { forwardRef, useImperativeHandle, useMemo, useState } from 'react';
+import { Lightbulb, RotateCcw, Volume2 } from 'lucide-react';
 import type { ListeningSentence } from '../../../types';
 import { soundFX } from '../../../utils/soundEffects';
-import { useLanguage } from '../../../context/LanguageContext';
+import { Kbd } from '../shadowing/parts';
+import { maskWord, pickTargetWord } from './modeLogic';
+import { Feedback, ModeHead, NextButton, Reveal, type QuizHandle } from './QuizParts';
 
 export interface WordSelectModeProps {
   sentence: ListeningSentence;
@@ -11,170 +13,125 @@ export interface WordSelectModeProps {
   isCompletedAlready?: boolean;
   onNextSentence?: () => void;
   hasNextSentence?: boolean;
+  headerLabel?: string;
+  onListen?: () => void;
+  onAttempt?: (correct: boolean) => void;
 }
 
 const COMMON_DISTRACTORS = [
-  'schedule',
-  'contract',
-  'colleagues',
-  'procedure',
-  'maintenance',
-  'equipment',
-  'proposal',
-  'financial',
-  'conference',
-  'department',
+  'schedule', 'contract', 'colleagues', 'procedure', 'maintenance', 'equipment', 'proposal', 'financial', 'conference', 'department',
 ];
 
-export const WordSelectMode: React.FC<WordSelectModeProps> = ({
-  sentence,
-  onComplete,
-  onReset,
-  isCompletedAlready = false,
-  onNextSentence,
-  hasNextSentence = false,
-}) => {
-  const { language } = useLanguage();
-  // Target word to hide and guess
-  const targetWord = useMemo(() => {
-    return (sentence.wordsToFill && sentence.wordsToFill[0]) || 'report';
-  }, [sentence.wordsToFill]);
+const GAP = '_______';
 
-  const [selectedWord, setSelectedWord] = useState<string | null>(
-    isCompletedAlready ? targetWord : null
-  );
-  const [isAnswered, setIsAnswered] = useState(isCompletedAlready);
+export const WordSelectMode = forwardRef<QuizHandle, WordSelectModeProps>(({
+  sentence, onComplete, onReset, isCompletedAlready = false, onNextSentence, hasNextSentence = false, headerLabel, onListen, onAttempt,
+}, ref) => {
+  const targetWord = useMemo(() => pickTargetWord(sentence.text, sentence.wordsToFill), [sentence.text, sentence.wordsToFill]);
+  const [selected, setSelected] = useState<string | null>(isCompletedAlready ? targetWord : null);
+  const [answered, setAnswered] = useState(isCompletedAlready);
   const [resetCount, setResetCount] = useState(0);
+  const [out, setOut] = useState<string[]>([]);
+  const [hints, setHints] = useState(0);
 
-  // Generate word options (correct target + other words in wordsToFill + random common words)
   const wordOptions = useMemo(() => {
     const list = [targetWord];
     (sentence.wordsToFill || []).slice(1).forEach((w) => list.push(w));
+    const inSentence = new Set(sentence.text.toLowerCase().match(/[a-z0-9'-]+/g) || []);
     COMMON_DISTRACTORS.forEach((w) => {
-      if (!list.includes(w) && list.length < 4) {
-        list.push(w);
-      }
+      if (!list.includes(w) && !inSentence.has(w) && list.length < 4) list.push(w);
     });
     return Array.from(new Set(list)).sort(() => 0.5 - Math.random());
-  }, [targetWord, sentence.wordsToFill, resetCount]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetWord, sentence.text, sentence.wordsToFill, resetCount]);
 
-  // Sentence with highlighted blank
-  const maskedSentence = useMemo(() => {
-    const regex = new RegExp(`\\b${targetWord}\\b`, 'i');
-    return sentence.text.replace(regex, '_______');
-  }, [sentence.text, targetWord]);
+  const parts = useMemo(() => maskWord(sentence.text, targetWord).split(GAP), [sentence.text, targetWord]);
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-  const handleChooseWord = (word: string) => {
-    if (isAnswered) return;
-    setSelectedWord(word);
-    setIsAnswered(true);
-
-    const isCorrect = word.toLowerCase() === targetWord.toLowerCase();
-    if (isCorrect) {
+  const choose = (word: string) => {
+    if (answered || out.includes(word)) return;
+    setSelected(word);
+    setAnswered(true);
+    const ok = same(word, targetWord);
+    onAttempt?.(ok);
+    if (ok) {
       soundFX.playCorrect();
+      onComplete(10, hints);
     } else {
       soundFX.playWrong();
     }
-    const score = isCorrect ? 10 : 3;
-    onComplete(score, 0);
   };
 
-  const handleReset = () => {
-    setSelectedWord(null);
-    setIsAnswered(false);
-    setResetCount((prev) => prev + 1);
+  const wrongLeft = wordOptions.filter((w) => !same(w, targetWord) && !out.includes(w));
+  const useHint = () => {
+    if (answered || wrongLeft.length <= 1) return;
+    setOut((prev) => [...prev, wrongLeft[0]]);
+    setHints((h) => h + 1);
+  };
+
+  const reset = () => {
+    setSelected(null); setAnswered(false); setOut([]); setHints(0);
+    setResetCount((c) => c + 1);
     onReset?.(sentence.id);
   };
 
+  useImperativeHandle(ref, () => ({
+    choose: (n) => { const o = wordOptions[n - 1]; if (o) choose(o); },
+    hint: useHint,
+  }));
+
+  const ok = selected !== null && same(selected, targetWord);
+  const gap = (
+    <span className={`lu-gap ${answered ? (ok ? 'lu-ok' : 'lu-bad') : ''}`} id="gap" aria-live="polite" data-testid="gap">
+      {answered ? (ok ? targetWord : selected) : ' '}
+    </span>
+  );
+
   return (
-    <div className="space-y-5">
-      {/* Masked Sentence Display */}
-      <div className="rounded-2xl border border-line bg-surface p-5 sm:p-7 shadow-sm">
-        <span className="inline-block rounded-md bg-accent/15 px-2 py-0.5 text-[11px] font-black text-accent-strong">
-          {language === 'en' ? 'Select missing word' : 'Chọn từ còn thiếu'}
-        </span>
-        <p className="mt-3 text-base sm:text-lg font-semibold leading-loose text-content">
-          {maskedSentence}
-        </p>
-        <p className="mt-2 text-xs italic text-content-muted">
-          {language === 'en' ? 'Meaning: ' : 'Dịch nghĩa: '}{sentence.translationVi}
-        </p>
+    <article className="sh-card sh-scard" data-testid="word-card">
+      <ModeHead mode="word_select" label={headerLabel} info="Nghe câu, rồi chọn từ còn thiếu trong chỗ trống." />
+      <div className="lu-gapline">
+        {parts.length > 1 ? <>{parts[0]}{gap}{parts.slice(1).join(GAP)}</> : <>{sentence.text} {gap}</>}
       </div>
-
-      {/* Word Choices Grid */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {sentence.translationVi && <p className="sh-svi">{sentence.translationVi}</p>}
+      <div className="lu-opts lu-words" role="radiogroup" aria-label="Chọn từ còn thiếu">
         {wordOptions.map((word, idx) => {
-          const isChosen = selectedWord === word;
-          const isCorrect = word.toLowerCase() === targetWord.toLowerCase();
-
-          let btnStyle = 'border-line bg-surface hover:border-accent hover:text-accent-strong text-content';
-          if (isAnswered) {
-            if (isCorrect) {
-              btnStyle = 'border-positive bg-positive/10 text-positive ring-1 ring-positive/40';
-            } else if (isChosen && !isCorrect) {
-              btnStyle = 'border-negative bg-negative/10 text-negative ring-1 ring-negative/40';
-            } else {
-              btnStyle = 'border-line bg-surface/50 text-content-muted opacity-60';
-            }
-          }
-
+          const isChosen = selected === word;
+          const isRight = same(word, targetWord);
+          let cls = '';
+          if (answered) cls = isRight ? 'lu-right' : isChosen ? 'lu-wrong' : 'lu-dim';
+          else if (out.includes(word)) cls = 'lu-out';
           return (
             <button
-              key={idx}
-              type="button"
-              disabled={isAnswered}
-              onClick={() => handleChooseWord(word)}
-              className={`flex min-h-12 items-center justify-center rounded-xl border p-3 text-center text-sm font-bold capitalize transition active:scale-95 ${btnStyle}`}
+              key={word} type="button" role="radio" aria-checked={isChosen} className={`lu-opt lu-wd ${cls}`}
+              disabled={answered || out.includes(word)} onClick={() => choose(word)} data-testid="quiz-option"
             >
-              {word}
+              <span className="lu-tx">{word}</span>
+              <Kbd className="sh-d-only">{idx + 1}</Kbd>
             </button>
           );
         })}
       </div>
-
-      {/* Answer feedback & Action bar */}
-      {isAnswered && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-surface-elevated/40 p-4 text-xs">
-          {selectedWord?.toLowerCase() === targetWord.toLowerCase() ? (
-            <span className="flex items-center gap-1.5 font-bold text-positive">
-              <CheckCircle2 className="size-4 shrink-0" />
-              <span>
-                {language === 'en' ? 'Correct! The word is: ' : 'Chính xác! Từ đúng là: '}
-                <strong className="underline">{targetWord}</strong>
-              </span>
-            </span>
-          ) : (
-            <span className="flex items-center gap-1.5 font-bold text-negative">
-              <XCircle className="size-4 shrink-0" />
-              <span>
-                {language === 'en' ? 'Incorrect. The correct word is: ' : 'Chưa chính xác. Từ đúng trong câu là: '}
-                <strong className="underline">{targetWord}</strong>
-              </span>
-            </span>
-          )}
-
-          <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
-            <button
-              type="button"
-              onClick={handleReset}
-              className="btn-secondary text-xs shrink-0 flex items-center gap-1.5"
-            >
-              <RotateCcw className="size-3.5" />
-              <span>{language === 'en' ? 'Redo' : 'Làm lại'}</span>
-            </button>
-            {hasNextSentence && onNextSentence && (
-              <button
-                type="button"
-                onClick={onNextSentence}
-                className="btn-primary text-xs shrink-0 flex items-center gap-1 shadow-sm"
-              >
-                <span>{language === 'en' ? 'Next Sentence' : 'Câu tiếp theo'}</span>
-                <ChevronRight className="size-3.5" />
-              </button>
-            )}
-          </div>
+      {!answered && (
+        <div className="lu-hintrow">
+          <button type="button" className="sh-btn" onClick={useHint} disabled={wrongLeft.length <= 1} data-testid="hint-btn">
+            <Lightbulb className="size-4" />Gợi ý: loại 1 đáp án
+          </button>
         </div>
       )}
-    </div>
+      <Reveal open={answered} testId="quiz-result">
+        <div className="lu-result">
+          <Feedback ok={ok} title={ok ? 'Chính xác' : 'Chưa đúng'}>
+            {ok ? <>Từ đúng là “{targetWord}”.</> : <>Từ đúng trong câu là “{targetWord}”.</>}
+          </Feedback>
+          <div className="sh-ractions">
+            <button type="button" className="sh-btn" onClick={onListen}><Volume2 className="size-4" />Nghe lại</button>
+            <button type="button" className="sh-btn" onClick={reset} data-testid="redo-btn"><RotateCcw className="size-4" />Làm lại</button>
+            <NextButton onNext={onNextSentence} show={hasNextSentence} />
+          </div>
+        </div>
+      </Reveal>
+    </article>
   );
-};
+});
+WordSelectMode.displayName = 'WordSelectMode';

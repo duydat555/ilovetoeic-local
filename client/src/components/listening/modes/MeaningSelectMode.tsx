@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from 'react';
-import { CheckCircle2, ChevronRight, RotateCcw, XCircle } from 'lucide-react';
+import React, { forwardRef, useImperativeHandle, useMemo, useState } from 'react';
+import { Lightbulb, RotateCcw, Volume2 } from 'lucide-react';
 import type { ListeningSentence } from '../../../types';
 import { soundFX } from '../../../utils/soundEffects';
-import { useLanguage } from '../../../context/LanguageContext';
+import { Kbd } from '../shadowing/parts';
+import { buildMeaningOptions } from './modeLogic';
+import { Feedback, ModeHead, NextButton, Reveal, type QuizHandle } from './QuizParts';
 
 export interface MeaningSelectModeProps {
   sentence: ListeningSentence;
@@ -11,141 +13,114 @@ export interface MeaningSelectModeProps {
   isCompletedAlready?: boolean;
   onNextSentence?: () => void;
   hasNextSentence?: boolean;
+  /** Other sentences of the set: their Vietnamese meanings fill in the wrong choices when the sentence has few. */
+  pool?: ListeningSentence[];
+  headerLabel?: string;
+  onListen?: () => void;
+  /** Reports each answer so the list can mark wrong ones (not saved anywhere). */
+  onAttempt?: (correct: boolean) => void;
 }
 
-export const MeaningSelectMode: React.FC<MeaningSelectModeProps> = ({
-  sentence,
-  onComplete,
-  onReset,
-  isCompletedAlready = false,
-  onNextSentence,
-  hasNextSentence = false,
-}) => {
-  const { language } = useLanguage();
-  const [selectedOption, setSelectedOption] = useState<string | null>(
-    isCompletedAlready ? sentence.text : null
-  );
-  const [isAnswered, setIsAnswered] = useState(isCompletedAlready);
+export const MeaningSelectMode = forwardRef<QuizHandle, MeaningSelectModeProps>(({
+  sentence, onComplete, onReset, isCompletedAlready = false, onNextSentence, hasNextSentence = false, pool = [],
+  headerLabel, onListen, onAttempt,
+}, ref) => {
+  // The learner hears the English sentence and picks its Vietnamese meaning. The wrong choices stored with
+  // the sentence are Vietnamese too, so the right one must be Vietnamese as well (an English option would stand out).
+  const correctOption = sentence.translationVi?.trim() || sentence.text;
+  const [selected, setSelected] = useState<string | null>(isCompletedAlready ? correctOption : null);
+  const [answered, setAnswered] = useState(isCompletedAlready);
   const [resetCount, setResetCount] = useState(0);
+  const [out, setOut] = useState<string[]>([]);
+  const [hints, setHints] = useState(0);
 
-  // Generate 4 randomized options
-  const options = useMemo(() => {
-    const rawChoices = [sentence.text, ...(sentence.distractors || [])];
-    // Deduplicate and ensure at least 3 choices
-    const unique = Array.from(new Set(rawChoices));
-    // Shuffle deterministic based on sentence id + reset count
-    return unique.sort(() => 0.5 - Math.random());
-  }, [sentence.id, sentence.text, sentence.distractors, resetCount]);
+  const options = useMemo(
+    () => buildMeaningOptions(correctOption, sentence.distractors || [], pool.filter((p) => p.id !== sentence.id).map((p) => p.translationVi || '')),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sentence.id, sentence.text, sentence.distractors, correctOption, resetCount],
+  );
 
-  const handleSelect = (option: string) => {
-    if (isAnswered) return;
-    setSelectedOption(option);
-    setIsAnswered(true);
-
-    const isCorrect = option === sentence.text;
-    if (isCorrect) {
+  const choose = (option: string) => {
+    if (answered || out.includes(option)) return;
+    setSelected(option);
+    setAnswered(true);
+    const ok = option === correctOption;
+    onAttempt?.(ok);
+    if (ok) {
       soundFX.playCorrect();
+      onComplete(10, hints);
     } else {
+      // A wrong pick shows the answer but does not count the sentence as done.
       soundFX.playWrong();
     }
-    const score = isCorrect ? 10 : 3;
-    onComplete(score, 0);
   };
 
-  const handleReset = () => {
-    setSelectedOption(null);
-    setIsAnswered(false);
-    setResetCount((prev) => prev + 1);
+  const wrongLeft = options.filter((o) => o !== correctOption && !out.includes(o));
+  const useHint = () => {
+    if (answered || wrongLeft.length <= 1) return;
+    setOut((prev) => [...prev, wrongLeft[0]]);
+    setHints((h) => h + 1);
+  };
+
+  const reset = () => {
+    setSelected(null); setAnswered(false); setOut([]); setHints(0);
+    setResetCount((c) => c + 1);
     onReset?.(sentence.id);
   };
 
+  useImperativeHandle(ref, () => ({
+    choose: (n) => { const o = options[n - 1]; if (o) choose(o); },
+    hint: useHint,
+  }));
+
+  const ok = selected === correctOption;
   return (
-    <div className="space-y-4">
-      {/* Target Vietnamese translation prompt */}
-      <div className="rounded-2xl border border-line bg-surface p-5 sm:p-6 shadow-sm">
-        <span className="inline-block rounded-md bg-accent/15 px-2 py-0.5 text-[11px] font-black text-accent-strong">
-          {language === 'en' ? 'Vietnamese Meaning' : 'Bản dịch tiếng Việt'}
-        </span>
-        <h3 className="mt-3 text-base sm:text-lg font-bold leading-relaxed text-content">
-          "{sentence.translationVi}"
-        </h3>
-        <p className="mt-1 text-xs text-content-muted">
-          {language === 'en'
-            ? 'Listen to the audio and select the most accurate English sentence:'
-            : 'Hãy lắng nghe audio và chọn câu tiếng Anh tương ứng chính xác nhất:'}
-        </p>
+    <article className="sh-card sh-scard" data-testid="meaning-card">
+      <ModeHead mode="mean_select" label={headerLabel} info="Nghe câu tiếng Anh, rồi chọn câu khớp với nghĩa tiếng Việt dưới đây." />
+      <div className="lu-prompt">
+        <span className="sh-eyebrow">{answered ? 'Câu tiếng Anh' : 'Bấm phát để nghe câu'}</span>
+        <p>{answered ? `“${sentence.text}”` : 'Nghe câu tiếng Anh, rồi chọn nghĩa đúng.'}</p>
       </div>
-
-      {/* Choices list */}
-      <div className="space-y-2.5">
+      <div className="lu-opts" role="radiogroup" aria-label="Chọn nghĩa tiếng Việt">
         {options.map((option, idx) => {
-          const isChosen = selectedOption === option;
-          const isCorrect = option === sentence.text;
-
-          let btnStyle = 'border-line bg-surface hover:bg-surface-hover text-content';
-          if (isAnswered) {
-            if (isCorrect) {
-              btnStyle = 'border-positive bg-positive/10 text-positive ring-1 ring-positive/40';
-            } else if (isChosen && !isCorrect) {
-              btnStyle = 'border-negative bg-negative/10 text-negative ring-1 ring-negative/40';
-            } else {
-              btnStyle = 'border-line bg-surface/50 text-content-muted opacity-60';
-            }
-          }
-
+          const isChosen = selected === option;
+          const isRight = option === correctOption;
+          let cls = '';
+          if (answered) cls = isRight ? 'lu-right' : isChosen ? 'lu-wrong' : 'lu-dim';
+          else if (out.includes(option)) cls = 'lu-out';
           return (
             <button
-              key={idx}
-              type="button"
-              disabled={isAnswered}
-              onClick={() => handleSelect(option)}
-              className={`flex w-full items-center justify-between rounded-xl border p-4 text-left text-sm font-semibold transition active:scale-[0.99] ${btnStyle}`}
+              key={option} type="button" role="radio" aria-checked={isChosen} className={`lu-opt ${cls}`}
+              disabled={answered || out.includes(option)} onClick={() => choose(option)} data-testid="quiz-option"
             >
-              <div className="flex items-center gap-3">
-                <span className="grid size-6 shrink-0 place-items-center rounded-lg border border-line bg-surface-elevated text-xs font-black">
-                  {String.fromCharCode(65 + idx)}
-                </span>
-                <span>{option}</span>
-              </div>
-
-              {isAnswered && isCorrect && <CheckCircle2 className="size-5 shrink-0 text-positive" />}
-              {isAnswered && isChosen && !isCorrect && <XCircle className="size-5 shrink-0 text-negative" />}
+              <span className="lu-lt">{String.fromCharCode(65 + idx)}</span>
+              <span className="lu-tx">{option}</span>
+              <Kbd className="sh-d-only">{idx + 1}</Kbd>
             </button>
           );
         })}
       </div>
-
-      {/* Result explanation & Action bar */}
-      {isAnswered && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-surface-elevated/40 p-4 text-xs">
-          <div>
-            <span className="font-extrabold text-content">
-              {language === 'en' ? 'Reference Answer: ' : 'Đáp án gốc: '}
-            </span>
-            <span className="font-bold text-accent-strong">{sentence.text}</span>
-          </div>
-          <div className="flex items-center gap-2 self-end sm:self-auto">
-            <button
-              type="button"
-              onClick={handleReset}
-              className="btn-secondary text-xs shrink-0 flex items-center gap-1.5"
-            >
-              <RotateCcw className="size-3.5" />
-              <span>{language === 'en' ? 'Redo' : 'Làm lại'}</span>
-            </button>
-            {hasNextSentence && onNextSentence && (
-              <button
-                type="button"
-                onClick={onNextSentence}
-                className="btn-primary text-xs shrink-0 flex items-center gap-1 shadow-sm"
-              >
-                <span>{language === 'en' ? 'Next Sentence' : 'Câu tiếp theo'}</span>
-                <ChevronRight className="size-3.5" />
-              </button>
-            )}
-          </div>
+      {!answered && (
+        <div className="lu-hintrow">
+          <button type="button" className="sh-btn" onClick={useHint} disabled={wrongLeft.length <= 1} data-testid="hint-btn">
+            <Lightbulb className="size-4" />Gợi ý: loại 1 đáp án
+          </button>
         </div>
       )}
-    </div>
+      <Reveal open={answered} testId="quiz-result">
+        <div className="lu-result">
+          <Feedback ok={ok} title={ok ? 'Chính xác' : 'Chưa đúng'}>
+            {ok ? 'Bạn nghe đúng rồi.' : 'Câu đúng được tô xanh. Hãy nghe lại và so sánh với câu bạn chọn.'}
+            {' '}<span className="lu-ref">{sentence.text}</span>
+          </Feedback>
+          <div className="sh-ractions">
+            <button type="button" className="sh-btn" onClick={onListen}><Volume2 className="size-4" />Nghe lại</button>
+            <button type="button" className="sh-btn" onClick={reset} data-testid="redo-btn"><RotateCcw className="size-4" />Làm lại</button>
+            <NextButton onNext={onNextSentence} show={hasNextSentence} />
+          </div>
+        </div>
+      </Reveal>
+    </article>
   );
-};
+});
+MeaningSelectMode.displayName = 'MeaningSelectMode';

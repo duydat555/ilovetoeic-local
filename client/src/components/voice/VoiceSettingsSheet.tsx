@@ -10,6 +10,8 @@ interface VoiceSettingsSheetProps {
   settings: VoiceSettings;
   /** While a conversation is running, only display options can change. */
   inConversation: boolean;
+  /** Assistant chat: no roleplay scenarios (they belong to the removed Speaking Hub). */
+  hideRoleplay?: boolean;
   onChange: (next: VoiceSettings) => void;
   onClose: () => void;
 }
@@ -28,7 +30,7 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
   </section>
 );
 
-export const VoiceSettingsSheet: React.FC<VoiceSettingsSheetProps> = ({ open, settings, inConversation, onChange, onClose }) => {
+export const VoiceSettingsSheet: React.FC<VoiceSettingsSheetProps> = ({ open, settings, inConversation, hideRoleplay, onChange, onClose }) => {
   const reduce = useReducedMotion();
   const closeRef = useRef<HTMLButtonElement>(null);
   const set = (patch: Partial<VoiceSettings>) => onChange({ ...settings, ...patch });
@@ -77,7 +79,7 @@ export const VoiceSettingsSheet: React.FC<VoiceSettingsSheetProps> = ({ open, se
 
               <Section title="Bạn muốn làm gì?">
                 <div className="grid gap-2" role="radiogroup" aria-label="Chế độ trò chuyện">
-                  {MODE_OPTIONS.map((option) => {
+                  {MODE_OPTIONS.filter((option) => !(hideRoleplay && option.value === 'roleplay')).map((option) => {
                     const active = settings.mode === option.value;
                     return (
                       <button key={option.value} type="button" role="radio" aria-checked={active} disabled={locked}

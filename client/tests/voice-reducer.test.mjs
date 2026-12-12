@@ -127,3 +127,9 @@ test('Vietnamese and English text with diacritics is left untouched', () => {
   const text = 'Phát âm "schedule" như thế nào? Đọc là /ˈskedʒuːl/ nhé.';
   assert.equal(stripCjk(text), text);
 });
+
+test('a new connection starts clean', () => {
+  const s = run([ev({ type: 'transcript', final: true, text: 'hi' }), { type: 'connect' }]);
+  assert.deepEqual(s.entries, []);
+  assert.equal(s.summary, null);
+});

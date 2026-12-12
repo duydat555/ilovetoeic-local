@@ -1,162 +1,112 @@
-import React, { useState } from 'react';
-import { AlertCircle, CheckCircle2, RotateCcw, Send } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Check, Lightbulb, RotateCcw, Volume2 } from 'lucide-react';
 import type { ListeningSentence } from '../../../types';
 import { soundFX } from '../../../utils/soundEffects';
-import { useLanguage } from '../../../context/LanguageContext';
+import { Kbd, ScoreRing } from '../shadowing/parts';
+import { TRANSCRIBE_PASS_RATIO, diffWords, letterHint, transcribeStats } from './modeLogic';
+import { ModeHead, NextButton, Reveal } from './QuizParts';
 
 export interface ListenTranscribeModeProps {
   sentence: ListeningSentence;
   onComplete: (score: number, hintCount: number) => void;
   onReset?: (sentenceId: string) => void;
   isCompletedAlready?: boolean;
+  headerLabel?: string;
+  onListen?: () => void;
+  onNextSentence?: () => void;
+  hasNextSentence?: boolean;
+  onAttempt?: (correct: boolean) => void;
 }
 
-const cleanString = (str: string) =>
-  str
-    .toLowerCase()
-    .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?"']/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+const PASS_RATIO = TRANSCRIBE_PASS_RATIO;
 
 export const ListenTranscribeMode: React.FC<ListenTranscribeModeProps> = ({
-  sentence,
-  onComplete,
-  onReset,
-  isCompletedAlready = false,
+  sentence, onComplete, onReset, isCompletedAlready = false, headerLabel, onListen, onNextSentence, hasNextSentence = false, onAttempt,
 }) => {
-  const { language } = useLanguage();
-  const [typedText, setTypedText] = useState(isCompletedAlready ? sentence.text : '');
-  const [isSubmitted, setIsSubmitted] = useState(isCompletedAlready);
-  const [similarity, setSimilarity] = useState<number>(isCompletedAlready ? 100 : 0);
+  const [typed, setTyped] = useState(isCompletedAlready ? sentence.text : '');
+  const [submitted, setSubmitted] = useState(isCompletedAlready);
+  const [percent, setPercent] = useState(isCompletedAlready ? 100 : 0);
+  const [hints, setHints] = useState(0);
+  const [hintOn, setHintOn] = useState(false);
 
-  const targetClean = cleanString(sentence.text);
-  const targetWords = targetClean.split(' ');
+  const stats = useMemo(() => transcribeStats(typed, sentence.text), [typed, sentence.text]);
+  const parts = useMemo(() => (submitted ? diffWords(typed, sentence.text) : []), [submitted, typed, sentence.text]);
 
-  const handleSubmit = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!typedText.trim() || isSubmitted) return;
-
-    const userClean = cleanString(typedText);
-    const userWords = userClean.split(' ');
-
-    // Calculate word matching overlap
-    let matchCount = 0;
-    userWords.forEach((w) => {
-      if (targetWords.includes(w)) matchCount++;
-    });
-
-    const ratio = Math.min(1, matchCount / Math.max(1, targetWords.length));
-    const percent = Math.round(ratio * 100);
-    setSimilarity(percent);
-    setIsSubmitted(true);
-
-    if (ratio >= 0.7) {
+  const submit = () => {
+    if (!typed.trim() || submitted) return;
+    const ratio = stats.ratio;
+    setPercent(Math.round(ratio * 100));
+    setSubmitted(true);
+    const pass = ratio >= PASS_RATIO;
+    onAttempt?.(pass);
+    if (pass) {
       soundFX.playCorrect();
+      onComplete(Math.max(1, Math.round(ratio * 10)), hints);
     } else {
+      // Below the pass mark the answer is shown but the sentence is not counted.
       soundFX.playWrong();
     }
-
-    const score = Math.max(1, Math.round(ratio * 10));
-    onComplete(score, 0);
   };
 
-  const handleReset = () => {
-    setTypedText('');
-    setIsSubmitted(false);
-    setSimilarity(0);
+  const reset = () => {
+    setTyped(''); setSubmitted(false); setPercent(0); setHints(0); setHintOn(false);
     onReset?.(sentence.id);
   };
 
+  const tone = percent >= 80 ? '' : percent >= 50 ? 'khá' : 'kem';
+  const label = percent >= 80 ? 'Tốt' : percent >= 50 ? 'Khá' : 'Cần luyện';
+  const pass = percent >= PASS_RATIO * 100;
+
   return (
-    <div className="space-y-4">
-      {/* Transcribe Input Box */}
-      <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="rounded-md bg-accent/15 px-2 py-0.5 text-[11px] font-black text-accent-strong">
-            {language === 'en' ? 'Full Sentence Transcription' : 'Chép chính tả toàn câu'}
-          </span>
-          <span className="text-xs font-semibold text-content-muted">
-            {language === 'en'
-              ? 'Listen and transcribe the whole sentence you hear'
-              : 'Lắng nghe và gõ lại toàn bộ câu bạn nghe được'}
-          </span>
-        </div>
-
-        <textarea
-          rows={3}
-          value={typedText}
-          disabled={isSubmitted}
-          onChange={(e) => setTypedText(e.target.value)}
-          placeholder={language === 'en' ? 'Type the entire English sentence you hear here...' : 'Gõ toàn bộ câu tiếng Anh nghe được vào đây...'}
-          className="w-full resize-none rounded-xl border border-line bg-surface-elevated/40 p-3.5 text-sm font-semibold text-content outline-none transition focus:border-accent focus:bg-surface"
-        />
-
-        <div className="flex items-center justify-between pt-1">
-          <button
-            type="button"
-            onClick={handleReset}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-content-muted hover:text-content"
-          >
-            <RotateCcw className="size-3.5" />
-            <span>{language === 'en' ? 'Clear & Redo' : 'Xoá gõ lại'}</span>
+    <article className="sh-card sh-scard" data-testid="transcribe-card">
+      <ModeHead mode="transcribe" label={headerLabel} info="Nghe rồi gõ lại cả câu. Không cần viết hoa hay đúng dấu câu." />
+      <textarea
+        className="lu-cpin" rows={3} value={typed} readOnly={submitted} data-testid="transcribe-input"
+        onChange={(e) => setTyped(e.target.value)}
+        onFocus={(e) => { const el = e.currentTarget; window.setTimeout(() => el.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 250); }}
+        onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); submit(); } }}
+        placeholder="Gõ câu tiếng Anh bạn nghe được vào đây..."
+        aria-label="Câu bạn nghe được" autoCapitalize="off" spellCheck={false}
+      />
+      {hintOn && !submitted && <p className="lu-cphint" data-testid="letter-hint"><Lightbulb className="size-4 shrink-0" />{letterHint(sentence.text)}</p>}
+      {!submitted && (
+        <div className="sh-actions">
+          <button type="button" className="sh-btn sh-listen" onClick={onListen}><Volume2 className="size-5" />Nghe lại</button>
+          <button type="button" className="sh-btn sh-listen" onClick={() => { if (!hintOn) setHints((h) => h + 1); setHintOn(true); }} disabled={hintOn}>
+            <Lightbulb className="size-5" />Gợi ý
           </button>
-
-          {!isSubmitted && (
-            <button
-              type="button"
-              onClick={() => handleSubmit()}
-              disabled={!typedText.trim()}
-              className="btn-primary gap-1.5 text-xs disabled:opacity-40"
-            >
-              <Send className="size-3.5" />
-              <span>{language === 'en' ? 'Grade' : 'Chấm điểm'}</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Comparison Diff Result */}
-      {isSubmitted && (
-        <div className="rounded-2xl border border-line bg-surface-elevated/40 p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold text-content">
-              {language === 'en' ? 'Matching accuracy:' : 'Độ chính xác so khớp:'}
-            </span>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-black ${
-                similarity >= 80
-                  ? 'bg-positive/15 text-positive'
-                  : similarity >= 50
-                  ? 'bg-amber-500/15 text-amber-500'
-                  : 'bg-negative/15 text-negative'
-              }`}
-            >
-              {similarity}%
-            </span>
-          </div>
-
-          <div className="space-y-2 border-t border-line/60 pt-3 text-xs">
-            <div>
-              <span className="font-extrabold text-content-muted">
-                {language === 'en' ? 'Reference sentence: ' : 'Câu gốc chuẩn: '}
-              </span>
-              <p className="mt-1 font-bold text-positive">{sentence.text}</p>
-            </div>
-
-            <div>
-              <span className="font-extrabold text-content-muted">
-                {language === 'en' ? 'Your transcription: ' : 'Câu bạn đã gõ: '}
-              </span>
-              <p className="mt-1 font-semibold text-content">{typedText}</p>
-            </div>
-
-            <div className="border-t border-line/40 pt-2 text-content-muted">
-              <strong>{language === 'en' ? 'Meaning: ' : 'Dịch nghĩa: '}</strong>
-              <span className="font-medium text-content">{sentence.translationVi}</span>
-            </div>
-          </div>
+          <button type="button" className="sh-btn sh-primary sh-listen" style={{ marginLeft: 'auto' }} onClick={submit} disabled={!typed.trim()} data-testid="check-btn">
+            <Check className="size-5" />Kiểm tra <Kbd className="sh-d-only lu-kbd-on">Ctrl Enter</Kbd>
+          </button>
         </div>
       )}
-    </div>
+      <Reveal open={submitted} testId="transcribe-result">
+        <div className="sh-result" data-testid="transcribe-score" data-percent={percent}>
+          <ScoreRing score={percent} tone={tone as '' | 'khá' | 'kem'} />
+          <div className="sh-rinfo">
+            <h3>{label}<span className={`sh-tag ${pass ? 'sh-ok' : 'sh-bad'} sh-num`}>{stats.matches}/{stats.total} từ đúng</span></h3>
+            <p>{pass ? 'So sánh bài của bạn với đáp án ở dưới.' : 'Dưới 70% nên câu này chưa được tính. Bấm Làm lại để thử lần nữa.'}</p>
+            <div className="sh-legend"><span><i style={{ background: 'rgb(var(--color-accent-green))' }} />Đúng</span><span><i style={{ background: 'rgb(var(--color-accent-red))' }} />Sai</span><span><i style={{ background: 'rgb(var(--color-brand-primary))' }} />Thiếu</span></div>
+          </div>
+          <div className="lu-diffbox" style={{ gridColumn: '1/-1' }}>
+            <span className="sh-eyebrow">Bài của bạn so với đáp án</span>
+            <div className="lu-difft" data-testid="diff">
+              {parts.map((p, i) => {
+                if (p.kind === 'eq') return <span key={i} className="lu-df lu-eq">{p.word}</span>;
+                if (p.kind === 'swap') return <span key={i} className="lu-df lu-swap"><s>{p.typed}</s><b>{p.word}</b></span>;
+                if (p.kind === 'miss') return <span key={i} className="lu-df lu-miss">{p.word}</span>;
+                return <span key={i} className="lu-df lu-extra"><s>{p.typed}</s></span>;
+              })}
+            </div>
+            {sentence.translationVi && <p className="sh-svi">{sentence.translationVi}</p>}
+          </div>
+          <div className="sh-ractions">
+            <button type="button" className="sh-btn" onClick={onListen}><Volume2 className="size-4" />Nghe lại</button>
+            <button type="button" className="sh-btn" onClick={reset} data-testid="redo-btn"><RotateCcw className="size-4" />Làm lại</button>
+            <NextButton onNext={onNextSentence} show={hasNextSentence} />
+          </div>
+        </div>
+      </Reveal>
+    </article>
   );
 };

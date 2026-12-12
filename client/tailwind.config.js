@@ -20,6 +20,7 @@ export default {
         content: {
           DEFAULT: 'rgb(var(--color-text-primary) / <alpha-value>)',
           muted: 'rgb(var(--color-text-secondary) / <alpha-value>)',
+          faint: 'rgb(var(--color-text-faint) / <alpha-value>)',
         },
         accent: {
           DEFAULT: 'rgb(var(--color-brand-primary) / <alpha-value>)',

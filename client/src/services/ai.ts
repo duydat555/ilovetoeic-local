@@ -14,6 +14,8 @@ export interface VoiceSettings {
   /** Point out unclear words and teach them. Left out = on for the English-practice modes only. */
   pronunciation_feedback?: boolean;
   scenario?: string;
+  /** Assistant voice mode: merge the spoken turns into this saved conversation. */
+  conversation_id?: string;
 }
 
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
@@ -243,7 +245,8 @@ export const loadVoiceSettings = (): VoiceSettings => {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_VOICE_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<VoiceSettings>;
+    // kind/ref/plan may linger in settings saved by the removed Speaking Hub: drop them.
+    const { kind: _kind, ref: _ref, plan: _plan, conversation_id: _cid, ...parsed } = JSON.parse(raw) as Partial<VoiceSettings> & Record<string, unknown>;
     const speed = typeof parsed.speed === 'number' ? Math.min(1.3, Math.max(0.7, parsed.speed)) : 1;
     return { ...DEFAULT_VOICE_SETTINGS, ...parsed, speed, voices: { ...parsed.voices } };
   } catch {
@@ -253,7 +256,8 @@ export const loadVoiceSettings = (): VoiceSettings => {
 
 export const saveVoiceSettings = (settings: VoiceSettings) => {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    const { conversation_id: _cid, ...persistent } = settings;
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(persistent));
   } catch {
     // The settings still apply for this visit.
   }

@@ -46,12 +46,11 @@ const InterleavedPreviewPage = lazy(() => import('./pages/InterleavedPreviewPage
 
 import { BoneyardSkeleton } from './components/common/BoneyardSkeleton';
 const ArenaPage = lazy(() => import('./pages/Arena/ArenaPage'));
-const VoiceModePage = lazy(() => import('./pages/Voice/VoiceModePage'));
 const StudioPage = lazy(() => import('./pages/Admin/StudioPage'));
 const StudioEditorPage = lazy(() => import('./pages/Admin/StudioEditorPage'));
-const AiPracticePage = lazy(() => import('./pages/AiPractice/AiPracticePage'));
 const FlashcardsPage = lazy(() => import('./pages/Learning/FlashcardsPage'));
 const AssistantPage = lazy(() => import('./pages/Assistant/AssistantPage'));
+const CoachDemo = import.meta.env.DEV ? lazy(() => import('./components/onboarding/__demo__/CoachDemo')) : null;
 const SchedulePage = lazy(() => import('./pages/Schedule/SchedulePage'));
 
 const StudentPracticeRedirect: React.FC = () => {
@@ -79,6 +78,7 @@ export const App: React.FC = () => {
             {/* Public Routes */}
             <Route path="/" element={<LandingPage />} />
             <Route path="/interleaved-preview" element={<InterleavedPreviewPage />} />
+            {import.meta.env.DEV && CoachDemo && <Route path="/__coach-demo" element={<CoachDemo />} />}
             <Route element={<AuthLayout />}>
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
@@ -91,8 +91,12 @@ export const App: React.FC = () => {
             <Route element={<AppLayout />}>
               <Route path="/dashboard" element={<DashboardLivePage />} />
               <Route element={<FeatureRouteGuard feature="arena" />}><Route path="/arena" element={<ArenaPage />} /></Route>
-              <Route element={<FeatureRouteGuard feature="ai_voice" />}><Route path="/voice" element={<VoiceModePage />} /></Route>
-              <Route element={<FeatureRouteGuard feature="ai_voice" />}><Route path="/ai-practice" element={<AiPracticePage />} /></Route>
+              {/* The Speaking Hub and the old voice page were folded into the assistant (voice mode). */}
+              <Route path="/voice" element={<Navigate to="/assistant" replace />} />
+              <Route path="/speaking/*" element={<Navigate to="/assistant" replace />} />
+              <Route path="/speaking" element={<Navigate to="/assistant" replace />} />
+              {/* The AI practice page was removed; old links and bookmarks go to the assistant. */}
+              <Route path="/ai-practice" element={<Navigate to="/assistant" replace />} />
               <Route element={<FeatureRouteGuard feature="ai_voice" />}><Route path="/ai-flashcards" element={<FlashcardsPage />} /></Route>
               <Route element={<FeatureRouteGuard feature="ai_voice" />}><Route path="/assistant" element={<AssistantPage />} /></Route>
               <Route path="/grammar-tutor" element={<Navigate to="/assistant" replace />} />

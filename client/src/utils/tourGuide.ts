@@ -1,3 +1,4 @@
+import { LISTENING_USES_COACH } from '../components/onboarding/flags';
 import { driver, Driver, DriveStep } from 'driver.js';
 import 'driver.js/dist/driver.css';
 
@@ -321,13 +322,31 @@ const MOCK_TEST_TOUR_STEPS: DriveStep[] = [
   },
 ];
 
-// 4. Listening List Tour
+// 4. Listening Library Tour (the steps whose element is missing or hidden are skipped when the tour starts)
 const LISTENING_TOUR_STEPS: DriveStep[] = [
   {
     element: '#tour-ls-tabs',
     popover: {
-      title: 'Chế độ xem & Thống kê nghe',
-      description: 'Chuyển đổi giữa chế độ Học tập thông thường, Thống kê theo độ khó, Danh sách cần ôn tập và Tiến độ hoàn thành.',
+      title: 'Hai cách xem',
+      description: '“Thư viện bài học” là danh sách mọi bài nghe; “Tổng quan độ khó” xếp các bài theo 5 cấp từ dễ đến khó dựa trên tỷ lệ làm sai thực tế.',
+      side: 'bottom',
+      align: 'start',
+    },
+  },
+  {
+    element: '#tour-ls-continue',
+    popover: {
+      title: 'Tiếp tục học',
+      description: 'Các bài bạn đang học dở nằm ở đây. Bấm vào để quay lại đúng câu và đúng chế độ lần trước.',
+      side: 'bottom',
+      align: 'start',
+    },
+  },
+  {
+    element: '#tour-ls-search',
+    popover: {
+      title: 'Tìm bài và chọn độ khó',
+      description: 'Gõ từ khóa (không cần dấu) để tìm bài, rồi chọn mức Dễ, Vừa hoặc Khó nếu muốn thu hẹp danh sách.',
       side: 'bottom',
       align: 'start',
     },
@@ -335,8 +354,8 @@ const LISTENING_TOUR_STEPS: DriveStep[] = [
   {
     element: '#tour-ls-categories',
     popover: {
-      title: 'Phân loại các bộ bài nghe',
-      description: 'Chọn bộ đề nghe theo từng năm phát hành ETS 2026 hoặc các chủ đề giao tiếp thực tế.',
+      title: 'Chủ đề',
+      description: 'Chọn bộ đề, ví dụ “Đề ETS 2026”. Khi chọn đề ETS, bên dưới sẽ có thêm bộ lọc theo từng đề và từng Part.',
       side: 'bottom',
       align: 'start',
     },
@@ -344,17 +363,26 @@ const LISTENING_TOUR_STEPS: DriveStep[] = [
   {
     element: '#tour-ls-tests',
     popover: {
-      title: 'Trọn bộ 10 đề thi ETS Listening',
-      description: 'Mỗi đề được tách thành 4 bài luyện tập toàn diện tương ứng với Part 1, Part 2, Part 3 và Part 4.',
-      side: 'top',
-      align: 'center',
+      title: 'Chọn đề thi ETS',
+      description: 'Có 10 đề ETS Listening. Mỗi đề gồm 4 bài tương ứng Part 1, 2, 3, 4; con số phần trăm cho biết bạn đã học được bao nhiêu.',
+      side: 'bottom',
+      align: 'start',
     },
   },
   {
     element: '#tour-ls-parts',
     popover: {
-      title: 'Lọc nhanh theo từng Part',
-      description: 'Tập trung ôn luyện Part bạn muốn: Part 1 Mô tả tranh, Part 2 Hỏi & Đáp, Part 3 Hội thoại hay Part 4 Bài nói ngắn.',
+      title: 'Lọc theo Part',
+      description: 'Part 1 Mô tả tranh, Part 2 Hỏi & Đáp, Part 3 Hội thoại, Part 4 Bài nói ngắn. Chọn Part bạn muốn luyện thêm.',
+      side: 'bottom',
+      align: 'start',
+    },
+  },
+  {
+    element: '#tour-ls-status',
+    popover: {
+      title: 'Trạng thái học',
+      description: 'Xem riêng các bài đang học, chưa học, đã xong hoặc cần ôn lại (đang dở, hoặc đã học hơn 3 ngày trước).',
       side: 'bottom',
       align: 'start',
     },
@@ -362,21 +390,30 @@ const LISTENING_TOUR_STEPS: DriveStep[] = [
   {
     element: '#tour-ls-grid',
     popover: {
-      title: 'Thẻ bài luyện nghe',
-      description: 'Mỗi bài luyện tập có gắn nhãn độ khó dạng vạch sóng, số câu hỏi và trạng thái đã hoàn thành giúp bạn quản lý tiến trình dễ dàng.',
+      title: 'Thẻ bài học',
+      description: 'Bấm vào thẻ để luyện Shadowing, hoặc chọn “Nghe chép” ở góc thẻ. Vòng tròn cho biết tiến độ Shadowing, “Ghi chú” mở sổ từ vựng của bài.',
+      side: 'top',
+      align: 'center',
+    },
+  },
+  {
+    element: '#tour-ls-mix',
+    popover: {
+      title: 'Bộ bài ngẫu nhiên',
+      description: 'Chưa biết học gì? Bấm “Đổi bộ khác” để nhận gợi ý bài mới và luyện ngay.',
       side: 'top',
       align: 'center',
     },
   },
 ];
 
-// 5. Listening Practice Tour
+// 5. Listening Practice Tour (lesson page). Steps whose element is missing or hidden are skipped.
 const LISTENING_PRACTICE_TOUR_STEPS: DriveStep[] = [
   {
-    element: '#tour-lp-modes',
+    element: '#tour-lp-modes, #tour-lp-modes-m',
     popover: {
-      title: '6 Phương pháp luyện nghe chuyên sâu',
-      description: 'Chuyển đổi linh hoạt giữa: Chọn nghĩa, Chọn từ, Điền từ vào chỗ trống, Nghe check, Nghe chép chính tả và Nghe full có hiệu ứng Karaoke.',
+      title: 'Chọn cách luyện',
+      description: 'Shadowing: nghe câu mẫu rồi nói theo và nhận điểm phát âm ngay. Nghe chép: nghe và điền từ còn thiếu. Chỉ xem: nghe liền mạch kèm phụ đề. Các chế độ khác (Chọn nghĩa, Chọn từ, Nghe cả bài...) nằm trong nút ba chấm hoặc thanh chế độ.',
       side: 'bottom',
       align: 'start',
     },
@@ -384,19 +421,46 @@ const LISTENING_PRACTICE_TOUR_STEPS: DriveStep[] = [
   {
     element: '#tour-lp-player',
     popover: {
-      title: 'Trình phát âm thanh & Video chuẩn bản xứ',
-      description: 'Hỗ trợ phát âm thanh/video chất lượng cao, tùy chỉnh tốc độ nói (0.75x - 1.25x), tua 5s và tự động phát lại câu ngắn.',
+      title: 'Âm thanh và hình ảnh',
+      description: 'Bấm phát hoặc nhấn Space để nghe câu hiện tại. Bấm vào thanh tiến độ để nhảy đến câu khác; với bài Mô tả tranh, ảnh hiện ở đây và có nút phóng to.',
       side: 'bottom',
       align: 'center',
     },
   },
   {
+    element: '#tour-lp-controls',
+    popover: {
+      title: 'Tốc độ, lặp và bản dịch',
+      description: 'Chọn tốc độ nghe, số lần tự lặp câu, bật hoặc tắt bản dịch. Biểu tượng bên phải mở thêm cài đặt như tự chuyển câu khi đạt.',
+      side: 'top',
+      align: 'start',
+    },
+  },
+  {
     element: '#tour-lp-interaction',
     popover: {
-      title: 'Khu vực làm bài & Tương tác thông minh',
-      description: 'Gõ từ hoặc chọn đáp án trực tiếp, nghe lại từng từ riêng lẻ và bấm vào từ vựng để tra cứu nghĩa tiếng Việt tức thì.',
+      title: 'Khu vực luyện tập',
+      description: 'Shadowing: bấm micro hoặc phím R rồi đọc câu, từ nào sai sẽ hiện màu đỏ. Nghe chép: gõ từ còn thiếu rồi bấm Kiểm tra. Từ vựng gợi ý nằm bên dưới, bấm “Tạo thẻ” để lưu vào sổ từ.',
       side: 'top',
       align: 'center',
+    },
+  },
+  {
+    element: '#tour-lp-list',
+    popover: {
+      title: 'Danh sách câu',
+      description: 'Nhìn tiến độ cả bài và bấm vào một câu để chuyển tới. Câu đạt có dấu hiệu riêng, Shadowing còn hiện điểm từng câu.',
+      side: 'left',
+      align: 'start',
+    },
+  },
+  {
+    element: '#tour-lp-nav',
+    popover: {
+      title: 'Chuyển câu',
+      description: 'Dùng nút mũi tên hoặc phím ← → để đổi câu. Bấm vào số câu để mở bảng chọn nhanh toàn bộ câu.',
+      side: 'top',
+      align: 'end',
     },
   },
 ];
@@ -778,8 +842,26 @@ const EN_TOUR_MAP: Record<TourType, DriveStep[]> = {
     {
       element: '#tour-ls-tabs',
       popover: {
-        title: 'Study Views & Stats',
-        description: 'Switch between Study mode, Difficulty breakdown, Needs Review list, and Overall progress.',
+        title: 'Two ways to browse',
+        description: '“Lesson library” lists every listening set; “Difficulty overview” groups them into 5 levels based on how often learners really get them wrong.',
+        side: 'bottom',
+        align: 'start',
+      },
+    },
+    {
+      element: '#tour-ls-continue',
+      popover: {
+        title: 'Keep going',
+        description: 'Lessons you started are listed here. Click one to return to the same sentence and mode.',
+        side: 'bottom',
+        align: 'start',
+      },
+    },
+    {
+      element: '#tour-ls-search',
+      popover: {
+        title: 'Search and level',
+        description: 'Type a keyword (accents optional) to find a lesson, then pick Easy, Medium or Hard to narrow the list.',
         side: 'bottom',
         align: 'start',
       },
@@ -787,8 +869,8 @@ const EN_TOUR_MAP: Record<TourType, DriveStep[]> = {
     {
       element: '#tour-ls-categories',
       popover: {
-        title: 'Listening Categories',
-        description: 'Choose sets by ETS year or by real-life workplace communications.',
+        title: 'Topics',
+        description: 'Pick a collection such as “ETS 2026”. With ETS selected you also get filters for each test and Part.',
         side: 'bottom',
         align: 'start',
       },
@@ -796,17 +878,26 @@ const EN_TOUR_MAP: Record<TourType, DriveStep[]> = {
     {
       element: '#tour-ls-tests',
       popover: {
-        title: '10 Full ETS Listening Tests',
-        description: 'Each test is split into comprehensive practice sets for Part 1, Part 2, Part 3, and Part 4.',
-        side: 'top',
-        align: 'center',
+        title: 'Choose an ETS test',
+        description: 'There are 10 ETS Listening tests, each split into 4 lessons for Part 1, 2, 3 and 4. The percentage shows how much you have covered.',
+        side: 'bottom',
+        align: 'start',
       },
     },
     {
       element: '#tour-ls-parts',
       popover: {
         title: 'Filter by Part',
-        description: 'Focus on what you need: Part 1 Photographs, Part 2 Question-Response, Part 3 Conversations, or Part 4 Short Talks.',
+        description: 'Part 1 Photographs, Part 2 Question-Response, Part 3 Conversations, Part 4 Short Talks.',
+        side: 'bottom',
+        align: 'start',
+      },
+    },
+    {
+      element: '#tour-ls-status',
+      popover: {
+        title: 'Study status',
+        description: 'Show only lessons in progress, not started, finished or due for review (unfinished, or studied more than 3 days ago).',
         side: 'bottom',
         align: 'start',
       },
@@ -814,8 +905,17 @@ const EN_TOUR_MAP: Record<TourType, DriveStep[]> = {
     {
       element: '#tour-ls-grid',
       popover: {
-        title: 'Practice Audio Cards',
-        description: 'Each set features difficulty wave bars, question counts, and completion status to track your progress.',
+        title: 'Lesson cards',
+        description: 'Click a card to practise Shadowing, or use “Nghe chép” (dictation) in its corner. The ring shows Shadowing progress and “Ghi chú” opens your vocabulary notes.',
+        side: 'top',
+        align: 'center',
+      },
+    },
+    {
+      element: '#tour-ls-mix',
+      popover: {
+        title: 'Random picks',
+        description: 'Not sure what to study? Press “Đổi bộ khác” for fresh suggestions and start right away.',
         side: 'top',
         align: 'center',
       },
@@ -823,10 +923,10 @@ const EN_TOUR_MAP: Record<TourType, DriveStep[]> = {
   ],
   'listening-practice': [
     {
-      element: '#tour-lp-modes',
+      element: '#tour-lp-modes, #tour-lp-modes-m',
       popover: {
-        title: '6 Intensive Practice Modes',
-        description: 'Switch between Meaning Selection, Word Selection, Fill-in-the-Blank, Listen & Check, Transcription, and Full Audio with karaoke text.',
+        title: 'Choose how to practise',
+        description: 'Shadowing: listen, repeat and get an instant pronunciation score. Dictation: fill in the missing words. Watch only: continuous playback with subtitles. More modes (Meaning, Word, Full audio...) are in the three-dot menu or the mode bar.',
         side: 'bottom',
         align: 'start',
       },
@@ -834,19 +934,46 @@ const EN_TOUR_MAP: Record<TourType, DriveStep[]> = {
     {
       element: '#tour-lp-player',
       popover: {
-        title: 'Native Audio Player',
-        description: 'High quality audio playback, adjustable speed (0.75x - 1.25x), 5s skip, and loop replay for short phrases.',
+        title: 'Audio and picture',
+        description: 'Press play or Space to hear the current sentence. Click the progress bar to jump to another sentence; Part 1 lessons show the photo here with a zoom button.',
         side: 'bottom',
         align: 'center',
       },
     },
     {
+      element: '#tour-lp-controls',
+      popover: {
+        title: 'Speed, repeat and translation',
+        description: 'Pick the listening speed, how many times a sentence repeats, and turn the translation on or off. The icon on the right opens more settings such as auto-advance.',
+        side: 'top',
+        align: 'start',
+      },
+    },
+    {
       element: '#tour-lp-interaction',
       popover: {
-        title: 'Interactive Practice Area',
-        description: 'Type words or select choices directly, replay individual words, and click any word to look up its definition.',
+        title: 'Practice area',
+        description: 'Shadowing: press the mic or R and read the sentence; mispronounced words turn red. Dictation: type the missing words and press Check. Suggested vocabulary is below; press “Tạo thẻ” to save it.',
         side: 'top',
         align: 'center',
+      },
+    },
+    {
+      element: '#tour-lp-list',
+      popover: {
+        title: 'Sentence list',
+        description: 'See your progress through the lesson and click a sentence to jump to it. Passed sentences are marked; Shadowing also shows each score.',
+        side: 'left',
+        align: 'start',
+      },
+    },
+    {
+      element: '#tour-lp-nav',
+      popover: {
+        title: 'Moving between sentences',
+        description: 'Use the arrow buttons or the ← → keys. Click the sentence number to open a quick picker for all sentences.',
+        side: 'top',
+        align: 'end',
       },
     },
   ],
@@ -1066,6 +1193,29 @@ export const resetTourStatus = (type?: TourType): void => {
   }
 };
 
+/**
+ * Keeps only the steps whose target is on the page and visible right now, and points each step at that exact
+ * element (a selector may list alternatives, e.g. a desktop and a phone copy). Without this driver.js would show
+ * a floating popover for every missing anchor.
+ */
+export const resolveVisibleSteps = (steps: DriveStep[]): DriveStep[] => {
+  if (typeof document === 'undefined') return steps;
+  const out: DriveStep[] = [];
+  steps.forEach((step) => {
+    if (typeof step.element !== 'string') {
+      out.push(step);
+      return;
+    }
+    const node = Array.from(document.querySelectorAll<HTMLElement>(step.element)).find((el) => {
+      const rect = el.getBoundingClientRect();
+      const style = window.getComputedStyle(el);
+      return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+    });
+    if (node) out.push({ ...step, element: node });
+  });
+  return out;
+};
+
 export const startWebsiteTour = (
   options: { type?: TourType | 'auto'; force?: boolean } | boolean = false,
 ): void => {
@@ -1080,6 +1230,9 @@ export const startWebsiteTour = (
     return;
   }
 
+  // The library page has its own lightweight CoachMarks; do not auto-open the old driver.js tour there.
+  if (!force && tourType === 'listening' && LISTENING_USES_COACH) return;
+
   // If a tour instance is already active, destroy it first
   if (activeDriverInstance && activeDriverInstance.isActive()) {
     activeDriverInstance.destroy();
@@ -1087,7 +1240,8 @@ export const startWebsiteTour = (
 
   const lang = getCurrentTourLanguage();
   const isEn = lang === 'en';
-  const steps = isEn ? (EN_TOUR_MAP[tourType] || GENERAL_TOUR_STEPS) : (TOUR_MAP[tourType] || GENERAL_TOUR_STEPS);
+  const steps = resolveVisibleSteps(isEn ? (EN_TOUR_MAP[tourType] || GENERAL_TOUR_STEPS) : (TOUR_MAP[tourType] || GENERAL_TOUR_STEPS));
+  if (steps.length === 0) return;
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   activeDriverInstance = driver({
@@ -1103,7 +1257,6 @@ export const startWebsiteTour = (
     nextBtnText: isEn ? 'Next' : 'Tiếp theo',
     prevBtnText: isEn ? 'Back' : 'Quay lại',
     doneBtnText: isEn ? 'Done' : 'Hoàn tất',
-    skipMissingElement: true,
     popoverClass: 'toeic-tour-popover',
     onDestroyStarted: () => {
       markTourCompleted(tourType);

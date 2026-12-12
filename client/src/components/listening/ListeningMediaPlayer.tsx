@@ -1077,10 +1077,16 @@ export const ListeningMediaPlayer = forwardRef<
         return;
       }
 
+      // Leave browser shortcuts (Cmd/Ctrl+R reload...) alone, and let a focused button handle its own Space.
+      if (e.ctrlKey || e.metaKey) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"], [role="dialog"][data-state="open"]')) return;
+      const onControl = Boolean(target?.closest?.('button,a,select,[role=slider],[role=button],[role=switch]'));
+
       if (e.code === 'Space') {
+        if (onControl) return;
         e.preventDefault();
         togglePlay();
-      } else if (e.key === 'r' || e.key === 'R') {
+      } else if ((e.key === 'r' || e.key === 'R') && !e.altKey) {
         e.preventDefault();
         restartCurrent();
       } else if (e.altKey && e.key === 'ArrowLeft') {

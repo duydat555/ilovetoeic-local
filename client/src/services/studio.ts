@@ -22,6 +22,9 @@ export interface StudioProjectSummary {
   mediaType: 'audio' | 'video' | null;
   duration: number | null;
   mediaUrl: string | null;
+  /** Thumbnail of the lesson: a frame of the video, YouTube's picture, or one the admin uploaded. */
+  coverUrl?: string | null;
+  sourceVideoUrl?: string | null;
   publishedRef: string | null;
   updatedAt: string;
 }
@@ -34,6 +37,7 @@ export interface StudioProject extends StudioProjectSummary {
     level?: number;
     topic?: string;
     discarded?: number;
+    source_video_url?: string;
   };
 }
 
@@ -106,6 +110,20 @@ export const studioService = {
       };
       request.send(file);
     });
+  },
+
+  /** Replace the thumbnail with a JPG, PNG or WebP picture (max 4 MB). */
+  async uploadCover(id: string, file: File): Promise<StudioProject> {
+    const response = await fetch(`${API_BASE_URL}/studio/projects/${encodeURIComponent(id)}/cover`, withToken({
+      method: 'PUT', body: file, headers: { 'Content-Type': 'application/octet-stream' },
+    }));
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Không tải được ảnh bìa.');
+    return body as StudioProject;
+  },
+
+  removeCover(id: string): Promise<StudioProject> {
+    return authFetch<StudioProject>(`/studio/projects/${encodeURIComponent(id)}/cover`, { method: 'DELETE' });
   },
 
   importFromUrl(url: string, title: string, language: 'en' | 'vi'): Promise<StudioProjectSummary> {

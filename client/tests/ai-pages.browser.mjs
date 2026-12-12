@@ -1,4 +1,4 @@
-// AI pages (flashcards, ai-practice, practice-by-level cards) in headless Chromium with a synthetic API. Run in the frontend container.
+// AI pages (flashcards, the /ai-practice redirect, practice-by-level cards) in headless Chromium with a synthetic API. Run in the frontend container.
 import fs from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
@@ -74,31 +74,8 @@ for (const [vn, viewport] of [['desktop', { width: 1280, height: 900 }], ['mobil
     await context.close();
 
     ({ context, page, errors } = await open('/ai-practice', { viewport, dark }));
-    await page.waitForSelector('[role=tab]');
-    await page.click('text=Ghi âm và chấm phát âm');
-    await page.waitForTimeout(1500);
-    await shot(page, `practice-pron-recording-${t}`, errors);
-    await page.click('text=Dừng và chấm điểm');
-    await page.waitForSelector('text=Từ cần luyện lại', { timeout: 8000 }).catch(() => report.push('pronunciation result not reached'));
-    await shot(page, `practice-pron-${t}`, errors);
-    await page.getByRole('tab', { name: 'Speaking' }).click();
-    await page.waitForSelector('#sp-prompt');
-    await shot(page, `practice-speaking-${t}`, errors);
-    await page.getByRole('tab', { name: 'Writing' }).click();
-    await page.waitForSelector('#wr-text');
-    await page.fill('#wr-text', 'Dear Mr. Lee, I am agree to move the meeting to Friday because I have a client visit on Thursday.');
-    await shot(page, `practice-writing-${t}`, errors);
-    await page.click('text=Nộp bài và nhận xét');
-    await page.waitForSelector('text=Lỗi cần sửa');
-    await shot(page, `practice-writing-result-${t}`, errors);
-    await page.getByRole('tab', { name: 'Lịch sử' }).click();
-    await page.click('text=82');
-    await shot(page, `practice-history-${t}`, errors);
-    // keyboard navigation of tabs
-    await page.getByRole('tab', { name: 'Lịch sử' }).focus();
-    await page.keyboard.press('ArrowLeft');
-    await page.waitForTimeout(300);
-    report.push(`${t} keyboard: ${await page.getByRole('tab', { selected: true }).innerText()}`);
+    await page.waitForURL('**/assistant', { timeout: 15000 }).catch(() => report.push(`${t} /ai-practice did not redirect to the assistant`));
+    report.push(`${t} /ai-practice -> ${new URL(page.url()).pathname}`);
     await context.close();
 
     ({ context, page, errors } = await open('/practice-by-level', { viewport, dark }));

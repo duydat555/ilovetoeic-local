@@ -104,6 +104,24 @@ export const assistantService = {
   remove: (id: string) =>
     authFetch<{ success: boolean }>(`/ai/assistant/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+  /** Speech to text for the chat box: raw 16 kHz mono PCM16, at most 60 s. */
+  async transcribe(pcm: ArrayBuffer, language: 'auto' | 'en' | 'vi' = 'auto', signal?: AbortSignal): Promise<{ text: string; language: string }> {
+    const headers = new Headers({ 'Content-Type': 'application/octet-stream' });
+    const token = sessionService.getToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE_URL}/ai/assistant/transcribe?language=${encodeURIComponent(language)}`, { method: 'POST', headers, body: pcm, signal });
+    } catch (e) {
+      if ((e as { name?: string })?.name === 'AbortError') throw e;
+      throw new ChatHttpError('', 0);
+    }
+    const body = await response.json().catch(() => null) as { text?: unknown; language?: unknown; detail?: unknown; data?: { text?: unknown; language?: unknown } } | null;
+    if (!response.ok) throw new ChatHttpError(typeof body?.detail === 'string' ? body.detail : '', response.status);
+    const data = body?.data ?? body;
+    return { text: typeof data?.text === 'string' ? data.text : '', language: typeof data?.language === 'string' ? data.language : '' };
+  },
+
   savePlan: (plan: AssistantPlan, replaceActive: boolean) =>
     authFetch<{ planId: number; sessions: number; warnings: string[] }>('/schedule/plans', json('POST', { plan, replaceActive })),
 };

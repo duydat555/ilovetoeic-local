@@ -164,8 +164,6 @@ export const DEFAULT_FEATURE_FLAGS = Object.fromEntries(
 
 const ROUTE_FEATURE_RULES: Array<[string, FeatureKey]> = [
   ['/arena', 'arena'],
-  ['/voice', 'ai_voice'],
-  ['/ai-practice', 'ai_voice'],
   ['/ai-flashcards', 'ai_voice'],
   ['/grammar-tutor', 'ai_voice'],
   ['/assistant', 'ai_voice'],

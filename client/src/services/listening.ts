@@ -6,10 +6,28 @@ import type {
   ListeningNote,
   ListeningSentence,
   ListeningSet,
+  ListeningSummary,
   ListeningTestSummary,
   UserListeningProgress,
 } from '../types';
 import { normalizeMediaUrl } from '../utils/mediaUrl';
+
+export interface SentenceVocabItem {
+  term: string;
+  ipa?: string;
+  pos?: string;
+  meaningVi: string;
+  kind?: 'word' | 'phrase';
+}
+
+export interface SaveProgressResult {
+  success?: boolean;
+  completedCount?: number;
+  totalSentences?: number;
+  completionRate?: number;
+  /** XP just granted (shadowing only, 0 when the sentence was already rewarded today). */
+  xp?: number;
+}
 
 export interface GetSetsParams {
   viewMode?: 'study' | 'difficulty' | 'needs_review' | 'progress';
@@ -18,6 +36,7 @@ export interface GetSetsParams {
   part?: string;
   search?: string;
   uncompletedOnly?: boolean;
+  continueOnly?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -47,6 +66,8 @@ const normalizeListeningSentence = (sentence: ListeningSentence): ListeningSente
   ...sentence,
   audioUrl: normalizeMediaUrl(sentence.audioUrl),
   imageUrl: normalizeMediaUrl(sentence.imageUrl),
+  // Only files hosted by us are rewritten; YouTube and other web links stay exactly as stored.
+  videoUrl: sentence.videoUrl?.startsWith('/') ? normalizeMediaUrl(sentence.videoUrl) : sentence.videoUrl,
 });
 
 const getAuthHeaders = (): HeadersInit => {
@@ -89,6 +110,7 @@ export const listeningService = {
     if (params.part && params.part !== 'all') query.set('part', params.part);
     if (params.search?.trim()) query.set('search', params.search.trim());
     if (params.uncompletedOnly) query.set('uncompleted_only', 'true');
+    if (params.continueOnly) query.set('continue_only', 'true');
     if (params.page !== undefined && params.page !== null) query.set('page', String(params.page));
     if (params.pageSize !== undefined && params.pageSize !== null) query.set('page_size', String(params.pageSize));
 
@@ -110,6 +132,36 @@ export const listeningService = {
     } catch (error) {
       console.warn('[!] Error loading listening sets:', error);
       return { sets: [], total: 0, page: 1, pageSize: params.pageSize || 12, totalPages: 1 };
+    }
+  },
+
+  /** Whole library for the lesson library page (pages of 100, max 5 requests), filtered client-side. */
+  async getAllSets(): Promise<ListeningSet[]> {
+    const all: ListeningSet[] = [];
+    for (let page = 1; page <= 5; page += 1) {
+      const res = await this.getSets({ viewMode: 'study', page, pageSize: 100 });
+      all.push(...res.sets.map(normalizeListeningSet));
+      if (page >= res.totalPages || res.sets.length === 0) break;
+    }
+    return all;
+  },
+
+  /** Hero data: daily goal, streak, resume point, per-skill counts. Null on any failure (older server, offline). */
+  async getSummary(): Promise<ListeningSummary | null> {
+    try {
+      const response = await fetch(`${API_BASE_URL}/listening/summary`, { headers: getAuthHeaders() });
+      if (!response.ok) return null;
+      const data = await response.json();
+      if (!data || typeof data !== 'object' || typeof data.dailyGoal !== 'number') return null;
+      return {
+        ...data,
+        week: Array.isArray(data.week) ? data.week : [],
+        counts: data.counts || {},
+        reviewCount: data.reviewCount || 0,
+        resume: data.resume ? { ...data.resume, coverImage: normalizeMediaUrl(data.resume.coverImage) || data.resume.coverImage || null } : null,
+      } as ListeningSummary;
+    } catch {
+      return null;
     }
   },
 
@@ -173,21 +225,26 @@ export const listeningService = {
   async saveProgress(payload: {
     setId: string;
     mode: ListeningMode;
-    sentenceId: string;
+    /** Omit for a position-only save (completed:false, score:0, no reset). */
+    sentenceId?: string;
     sentenceIndex: number;
     completed: boolean;
     score: number;
-    hintCount: number;
-  }) {
+    hintCount?: number;
+    /** true removes the sentence's progress ("Làm lại"); without it completed:false+score:0 only saves the position. */
+    reset?: boolean;
+  }): Promise<SaveProgressResult | null> {
     // Optimistically save to localStorage
     const localKey = `toeic_listening_progress_${payload.setId}_${payload.mode}`;
     try {
       const stored = JSON.parse(localStorage.getItem(localKey) || '{}');
       const completedList = new Set(stored.completedSentences || []);
-      if (payload.completed) {
-        completedList.add(payload.sentenceId);
-      } else {
-        completedList.delete(payload.sentenceId);
+      if (payload.sentenceId) {
+        if (payload.completed) {
+          completedList.add(payload.sentenceId);
+        } else if (payload.reset) {
+          completedList.delete(payload.sentenceId);
+        }
       }
       localStorage.setItem(
         localKey,
@@ -214,7 +271,8 @@ export const listeningService = {
           sentence_index: payload.sentenceIndex,
           completed: payload.completed,
           score: payload.score,
-          hint_count: payload.hintCount,
+          hint_count: payload.hintCount ?? 0,
+          ...(payload.reset ? { reset: true } : {}),
         }),
       });
       if (response.ok) {
@@ -224,6 +282,18 @@ export const listeningService = {
       console.warn('[!] Failed to sync listening progress to backend:', err);
     }
     return null;
+  },
+
+  /** Vocabulary worth learning in one sentence (1-3 items, cached on the server). */
+  async getSentenceVocab(sentenceId: string): Promise<SentenceVocabItem[]> {
+    const response = await fetch(`${API_BASE_URL}/listening/sentence-vocab`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ sentenceId }),
+    });
+    if (!response.ok) throw new Error('Chưa gợi ý được từ vựng cho câu này.');
+    const data = await response.json();
+    return Array.isArray(data?.items) ? data.items : [];
   },
 
   async getNotes(setId: string): Promise<ListeningNote[]> {

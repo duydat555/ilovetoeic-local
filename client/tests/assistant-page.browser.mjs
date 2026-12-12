@@ -138,7 +138,7 @@ const ask = async (page, text) => { await page.fill('textarea[aria-label="Nhập
   await page.waitForSelector('button:has-text("Dừng")');
   await page.waitForTimeout(500);
   await page.click('button[aria-label="Dừng"]');
-  await page.waitForSelector('button[aria-label="Gửi câu hỏi"]');
+  await page.waitForSelector('button[aria-label="Gửi câu hỏi"], button[aria-label="Chế độ giọng nói"]');
   const partial = await page.locator('.tutor-md').last().innerText();
   check('stop keeps partial text', partial.length > 5 && partial.length < TABLE.length, `len=${partial.length}`);
   check('chat bodies carry conversation id', await page.evaluate(() => window.__chatBodies.every((b, i) => i === 0 || b.conversation_id === 'c-new')));

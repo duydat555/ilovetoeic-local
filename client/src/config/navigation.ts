@@ -1,5 +1,4 @@
 import {
-  AudioLines,
   Bot,
   CalendarDays,
   Layers,
@@ -13,7 +12,6 @@ import {
   LibraryBig,
   MessageSquare,
   MessageSquarePlus,
-  Mic,
   Settings,
   SlidersHorizontal,
   Trophy,
@@ -58,11 +56,9 @@ export const studentNavItems: NavigationItem[] = [
   { path: '/mock-test', label: 'Đề thi', icon: ClipboardCheck, featureKey: 'mock_test' },
   { path: '/vocabulary', label: 'Từ vựng Flashcard', icon: Languages, featureKey: 'vocabulary' },
   { path: '/grammar', label: 'Ngữ pháp TOEIC', icon: LibraryBig, featureKey: 'grammar' },
-  { path: '/listening', label: 'Luyện nghe TOEIC', icon: Headphones, featureKey: 'listening' },
+  { path: '/listening', label: 'Nghe & Shadowing', icon: Headphones, featureKey: 'listening' },
   { path: '/ranking', label: 'Bảng xếp hạng', icon: Trophy, featureKey: 'ranking' },
   { path: '/arena', label: 'Thách đấu', icon: Swords, featureKey: 'arena' },
-  { path: '/voice', label: 'Trò chuyện với AI', icon: Mic, featureKey: 'ai_voice' },
-  { path: '/ai-practice', label: 'Luyện nói & viết AI', icon: AudioLines, featureKey: 'ai_voice' },
   { path: '/ai-flashcards', label: 'Thẻ ôn câu sai', icon: Layers, featureKey: 'ai_voice' },
   { path: '/assistant', label: 'Trợ lý tiếng Anh', icon: Bot, featureKey: 'ai_voice' },
   { path: '/schedule', label: 'Thời khóa biểu', icon: CalendarDays, featureKey: 'ai_voice' },
@@ -78,7 +74,6 @@ export const adminNavItems: NavigationItem[] = [
   { path: '/admin/announcements', label: 'Quản lý thông báo', icon: BellRing },
   { path: '/admin/features', label: 'Quản lý tính năng', icon: Wrench },
   { path: '/admin/studio', label: 'Xưởng nội dung AI', icon: Clapperboard },
-  { path: '/voice', label: 'Trò chuyện với AI', icon: Mic },
   { path: '/settings', label: 'Cài đặt', icon: Settings },
 ];
 

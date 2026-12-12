@@ -60,72 +60,14 @@ const removeStorageValue = (storage: 'localStorage' | 'sessionStorage', key: str
   }
 };
 
-export class ApiError extends Error {
-  status: number;
-  data?: unknown;
-
-  constructor(message: string, status: number, data?: unknown) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.data = data;
-  }
-}
-
-const parseResponse = async <T>(response: Response): Promise<T> => {
-  const body = await response.json().catch(() => null);
-  if (!response.ok) {
-    let detailMsg = '';
-    const detail = body?.detail;
-    if (Array.isArray(detail)) {
-      detailMsg = detail
-        .map((item: any) => {
-          if (typeof item === 'string') return item;
-          const loc = Array.isArray(item?.loc) ? item.loc[item.loc.length - 1] : '';
-          const msg = item?.msg || item?.message || '';
-          return loc && loc !== 'body' ? `${loc}: ${msg}` : msg;
-        })
-        .filter(Boolean)
-        .join('; ');
-    } else if (typeof detail === 'object' && detail !== null) {
-      detailMsg = detail?.message || detail?.detail || JSON.stringify(detail);
-    } else if (typeof detail === 'string') {
-      detailMsg = detail;
-    }
-
-    const message =
-      detailMsg
-      || body?.message
-      || (response.status === 502
-          ? 'Máy chủ đang cập nhật/khởi động lại...'
-          : response.status === 500
-          ? 'Lỗi hệ thống máy chủ (500). Vui lòng thử lại sau.'
-          : response.status === 422
-          ? 'Dữ liệu không hợp lệ. Vui lòng kiểm tra lại các trường nhập.'
-          : response.status === 403
-          ? 'Bạn không có quyền thực hiện thao tác này.'
-          : response.status === 401
-          ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
-          : 'Không thể kết nối máy chủ.');
-    throw new ApiError(message, response.status, body);
-  }
-  return body as T;
-};
+export { ApiError } from '../../../packages/shared/src/http';
+import { ApiError, createApiClient, parseResponse } from '../../../packages/shared/src/http';
 
 const getToken = () => memoryToken
   || readStorageValue('localStorage', TOKEN_KEY)
   || readStorageValue('sessionStorage', TOKEN_KEY);
 
-export const authFetch = async <T>(path: string, options: RequestInit = {}): Promise<T> => {
-  const token = getToken();
-  const headers = new Headers(options.headers);
-  if (options.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
-  }
-  if (token) headers.set('Authorization', `Bearer ${token}`);
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
-  return parseResponse<T>(response);
-};
+export const authFetch = createApiClient(API_BASE_URL, getToken);
 
 export const sessionService = {
   getToken,

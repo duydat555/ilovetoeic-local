@@ -21,6 +21,7 @@ import { useSession } from "../core/session";
 import { errorMessage } from "../core/api";
 import { colors, fonts } from "../core/theme";
 import { openScreen } from "../features/navigation";
+import { sessionDraftIssue } from "../features/schedule-validation";
 
 const WEEKDAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 const PARTS = [1, 2, 3, 4, 5, 6, 7].map((p) => ({
@@ -349,6 +350,7 @@ export default function Schedule() {
   );
   const current = thisMonday();
   const editingInList = !!editingId && sessions.some((x) => x.id === editingId);
+  const draftIssue = sessionDraftIssue(draft);
   const form = (
     <Card
       color={colors.white}
@@ -415,6 +417,7 @@ export default function Schedule() {
         onChangeText={(note) => setDraft({ ...draft, note })}
       />
       {save.error && <Copy>{errorMessage(save.error)}</Copy>}
+      {!!draftIssue && <Copy muted>{draftIssue}</Copy>}
       <Button
         title={
           save.isPending
@@ -423,14 +426,7 @@ export default function Schedule() {
               ? "Lưu thay đổi"
               : "Lưu buổi học"
         }
-        disabled={
-          save.isPending ||
-          !draft.title.trim() ||
-          !/^\d{4}-\d{2}-\d{2}$/.test(draft.date) ||
-          !/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.startTime) ||
-          draft.minutes < 10 ||
-          draft.minutes > 180
-        }
+        disabled={save.isPending || !!draftIssue}
         onPress={() => save.mutate()}
       />
     </Card>

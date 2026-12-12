@@ -1,6 +1,7 @@
 import React from "react";
 import { Alert, View } from "react-native";
 import { router } from "expo-router";
+import { Image } from "expo-image";
 import {
   Bell,
   Bookmark,
@@ -118,9 +119,19 @@ export default function Profile() {
                 backgroundColor: colors.softYellow,
                 alignItems: "center",
                 justifyContent: "center",
+                overflow: "hidden",
               }}
             >
-              <UserRound color={colors.navy} size={28} />
+              {user?.avatar && !/\.svg|\/svg(\?|$)/i.test(user.avatar) ? (
+                <Image
+                  accessibilityLabel="Ảnh đại diện"
+                  source={{ uri: user.avatar }}
+                  style={{ width: 56, height: 56 }}
+                  contentFit="cover"
+                />
+              ) : (
+                <UserRound color={colors.navy} size={28} />
+              )}
             </View>
             <View style={{ flex: 1, gap: 4 }}>
               <Title small>{user?.name || "Người bạn ham học"}</Title>

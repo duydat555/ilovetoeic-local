@@ -1,6 +1,11 @@
 import { jest, it, expect, beforeEach } from "@jest/globals";
 import React from "react";
-import { render, screen, fireEvent } from "@testing-library/react-native";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { router } from "expo-router";
 import PracticeLevels from "../src/app/practice-levels";
@@ -84,7 +89,9 @@ beforeEach(() => {
     }
     if (path.startsWith("/wrong-questions"))
       return {
-        data: [{ questionId: "x", part: 2, level: 3, testId: "t", wrongCount: 1 }],
+        data: [
+          { questionId: "x", part: 2, level: 3, testId: "t", wrongCount: 1 },
+        ],
       };
     return {};
   });
@@ -93,7 +100,9 @@ beforeEach(() => {
 it("starts at Level 3, disables an empty set and shows passed / wrong counts", async () => {
   await render(
     <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
     >
       <PracticeLevels />
     </QueryClientProvider>,
@@ -107,7 +116,11 @@ it("starts at Level 3, disables an empty set and shows passed / wrong counts", a
   expect(screen.getByText("3,0")).toBeTruthy();
   expect(screen.getByText("Đã đạt")).toBeTruthy();
   expect(screen.getByText(/80% đúng/)).toBeTruthy();
-  await fireEvent.press(screen.getByText("Luyện lại 1 câu sai"));
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Thao tác khác Part 2" }),
+  );
+  await fireEvent.press(await screen.findByText("Luyện lại 1 câu sai"));
+  await waitFor(() => expect(router.push).toHaveBeenCalled());
   expect(router.push).toHaveBeenCalledWith({
     pathname: "/practice-runner",
     params: { part: 2, level: 3, wrongSource: "level" },
@@ -117,7 +130,9 @@ it("starts at Level 3, disables an empty set and shows passed / wrong counts", a
 const mountLevels = () =>
   render(
     <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
     >
       <PracticeLevels />
     </QueryClientProvider>,

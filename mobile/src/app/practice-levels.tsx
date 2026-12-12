@@ -5,7 +5,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { TabScreen, Block } from "../components/dash";
 import { LevelPicker } from "../components/practice-cards";
-import { PrimaryButton, TextButton } from "../components/figma-ui";
+import { PrimaryButton } from "../components/figma-ui";
+import { ActionButton, ActionMenu, ActionRow } from "../components/actions";
 import { Segmented } from "../components/sheet-ui";
 import { BoneyardSkeleton, ErrorState, Copy } from "../components/ui";
 import { Check } from "lucide-react-native";
@@ -201,18 +202,24 @@ export default function PracticeLevels() {
                 </View>
               ))}
             </View>
-            <TextButton
-              title="Cách tính Level"
-              onPress={() => router.push("/practice-rules")}
-            />
-            <Segmented
-              options={[
-                { key: "listening", label: "Nghe" },
-                { key: "reading", label: "Đọc" },
-              ]}
-              value={skill}
-              onChange={setSkill}
-            />
+            <ActionRow justify="space-between">
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Segmented
+                  compact
+                  options={[
+                    { key: "listening", label: "Nghe" },
+                    { key: "reading", label: "Đọc" },
+                  ]}
+                  value={skill}
+                  onChange={setSkill}
+                />
+              </View>
+              <ActionButton
+                title="Cách tính Level"
+                variant="ghost"
+                onPress={() => router.push("/practice-rules")}
+              />
+            </ActionRow>
             {summary.isPending ? (
               <BoneyardSkeleton />
             ) : summary.error ? (
@@ -242,7 +249,7 @@ export default function PracticeLevels() {
                       backgroundColor: "#F4F6FA",
                       borderRadius: 20,
                       padding: 16,
-                      gap: 16,
+                      gap: 12,
                     }}
                   >
                     <Pressable
@@ -302,36 +309,52 @@ export default function PracticeLevels() {
                       value={level}
                       onChange={(n) => setLevels({ ...levels, [part]: n })}
                     />
-                    <PrimaryButton
-                      title={count ? `Luyện Level ${level}` : "Chưa có câu hỏi"}
-                      disabled={!count}
-                      onPress={() =>
-                        router.push({
-                          pathname: "/practice-runner",
-                          params: { part, level },
-                        })
-                      }
-                    />
-                    {wrongCount > 0 && (
-                      <TextButton
-                        title={`Luyện lại ${wrongCount} câu sai`}
-                        onPress={() =>
-                          router.push({
-                            pathname: "/practice-runner",
-                            params: { part, level, wrongSource: "level" },
-                          })
-                        }
+                    <ActionRow>
+                      <View style={{ flex: 1, minWidth: 160 }}>
+                        <PrimaryButton
+                          title={
+                            count ? `Luyện Level ${level}` : "Chưa có câu hỏi"
+                          }
+                          disabled={!count}
+                          onPress={() =>
+                            router.push({
+                              pathname: "/practice-runner",
+                              params: { part, level },
+                            })
+                          }
+                        />
+                      </View>
+                      <ActionMenu
+                        accessibilityLabel={`Thao tác khác Part ${part}`}
+                        title={`Part ${part} · Level ${level}`}
+                        items={[
+                          ...(wrongCount > 0
+                            ? [
+                                {
+                                  label: `Luyện lại ${wrongCount} câu sai`,
+                                  onPress: () =>
+                                    router.push({
+                                      pathname: "/practice-runner",
+                                      params: {
+                                        part,
+                                        level,
+                                        wrongSource: "level",
+                                      },
+                                    }),
+                                },
+                              ]
+                            : []),
+                          {
+                            label: "Trạng thái & câu sai",
+                            onPress: () =>
+                              router.push({
+                                pathname: "/part-status",
+                                params: { part, level },
+                              }),
+                          },
+                        ]}
                       />
-                    )}
-                    <TextButton
-                      title="Trạng thái & câu sai"
-                      onPress={() =>
-                        router.push({
-                          pathname: "/part-status",
-                          params: { part, level },
-                        })
-                      }
-                    />
+                    </ActionRow>
                   </View>
                 );
               })

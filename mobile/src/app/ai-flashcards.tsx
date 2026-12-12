@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Detail, LoadState, json } from "../components/detail";
+import { View } from "react-native";
+import { ActionButton, ActionRow } from "../components/actions";
 import { Card, Title, Copy, Button } from "../components/ui";
 import { PickRow } from "../components/sheet-ui";
 import { api, errorMessage } from "../core/api";
@@ -52,15 +54,19 @@ export default function AiFlashcards() {
   const card = q.data?.cards[0];
   return (
     <Detail title="Ôn từ câu sai" auth>
-      <Copy muted>
-        {summary.data?.due || 0} thẻ cần ôn · {summary.data?.total || 0} thẻ
-        trong sổ
-      </Copy>
-      <Button
-        title={generate.isPending ? "Đang tạo thẻ…" : "Tạo thẻ từ câu sai"}
-        disabled={generate.isPending || summary.data?.available === 0}
-        onPress={() => generate.mutate()}
-      />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <Copy muted>
+            {summary.data?.due || 0} thẻ cần ôn · {summary.data?.total || 0} thẻ
+            trong sổ
+          </Copy>
+        </View>
+        <ActionButton
+          title={generate.isPending ? "Đang tạo thẻ…" : "Tạo thẻ từ câu sai"}
+          disabled={generate.isPending || summary.data?.available === 0}
+          onPress={() => generate.mutate()}
+        />
+      </View>
       {generate.error && <Copy>{errorMessage(generate.error)}</Copy>}
       <LoadState
         query={q}
@@ -100,22 +106,24 @@ export default function AiFlashcards() {
                 <Copy>{card.exampleEn}</Copy>
                 <Copy muted>{card.exampleVi}</Copy>
                 {review.error && <Copy>{errorMessage(review.error)}</Copy>}
-                {[
-                  { grade: "again", label: "Chưa nhớ" },
-                  { grade: "hard", label: "Hơi khó" },
-                  { grade: "good", label: "Đã nhớ" },
-                  { grade: "easy", label: "Rất dễ" },
-                ].map((item) => (
-                  <Button
-                    key={item.grade}
-                    title={item.label}
-                    secondary
-                    disabled={review.isPending}
-                    onPress={() =>
-                      review.mutate({ id: card.id, grade: item.grade })
-                    }
-                  />
-                ))}
+                <ActionRow>
+                  {[
+                    { grade: "again", label: "Chưa nhớ" },
+                    { grade: "hard", label: "Hơi khó" },
+                    { grade: "good", label: "Đã nhớ" },
+                    { grade: "easy", label: "Rất dễ" },
+                  ].map((item) => (
+                    <ActionButton
+                      key={item.grade}
+                      title={item.label}
+                      style={{ flexGrow: 1, flexBasis: "45%" }}
+                      disabled={review.isPending}
+                      onPress={() =>
+                        review.mutate({ id: card.id, grade: item.grade })
+                      }
+                    />
+                  ))}
+                </ActionRow>
               </>
             )}
           </Card>

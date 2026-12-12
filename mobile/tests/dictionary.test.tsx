@@ -10,7 +10,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { router } from "expo-router";
 
 type Call = [string, RequestInit | undefined];
-const mockApi = jest.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
+const mockApi =
+  jest.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
 let mockParams: Record<string, string> = {};
 jest.mock("../src/core/api", () => ({
   api: (path: string, init?: RequestInit) => mockApi(path, init),
@@ -164,7 +165,9 @@ it("updates an existing word under its own id and keeps remembered, note and top
     meaningVi: "hóa đơn",
     createdAt: "2026-01-01T00:00:00",
   });
-  await fireEvent.press(screen.getByRole("button", { name: "Mở trong sổ tay" }));
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Mở trong sổ tay" }),
+  );
   expect(router.push).toHaveBeenCalledWith({
     pathname: "/word",
     params: { id: "w1" },

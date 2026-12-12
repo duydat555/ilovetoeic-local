@@ -69,7 +69,8 @@ let failPut = 0;
 const calls = (prefix: string, method?: string) =>
   mockApi.mock.calls.filter(
     ([path, init]) =>
-      path.startsWith(prefix) && (!method || (init?.method ?? "GET") === method),
+      path.startsWith(prefix) &&
+      (!method || (init?.method ?? "GET") === method),
   );
 const body = (init?: Init) => JSON.parse(String(init?.body));
 
@@ -202,7 +203,9 @@ it("offers exactly A/B/C for Part 2 without options and hides their text until c
 
 it("retries only the wrong questions and marks the attempt as a retry", async () => {
   mockParams = { part: "5", level: "2", wrongSource: "level" };
-  wrong = [{ questionId: "q2", part: 5, level: 2, testId: "t1", wrongCount: 1 }];
+  wrong = [
+    { questionId: "q2", part: 5, level: 2, testId: "t1", wrongCount: 1 },
+  ];
   await mount();
   expect(await screen.findByText("q2 alpha")).toBeTruthy();
   expect(screen.queryByText("q1 alpha")).toBeNull();
@@ -253,7 +256,8 @@ it("resumes a saved draft with its group and attempt id", async () => {
 it("shows evidence, key vocabulary and the AI help after checking, and saves a word", async () => {
   levelQuestions = [
     question("e1", "A", {
-      explanation_vi: 'Dẫn chứng: "We will meet" (Gặp nhau)\nParaphrase: meet => get together',
+      explanation_vi:
+        'Dẫn chứng: "We will meet" (Gặp nhau)\nParaphrase: meet => get together',
       tu_vung: "promoted : được thăng chức",
     }),
   ];

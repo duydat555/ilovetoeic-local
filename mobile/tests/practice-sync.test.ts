@@ -145,8 +145,9 @@ it("labels retries so they never count as an official Level", () => {
     is_wrong_retry: true,
     wrong_source: "test",
   });
-  expect(practiceMetadata({ wrongSource: null, testId: "t1", parts: [1] }))
-    .toMatchObject({ source: "test_practice" });
+  expect(
+    practiceMetadata({ wrongSource: null, testId: "t1", parts: [1] }),
+  ).toMatchObject({ source: "test_practice" });
   const retry = { ...attempt, metadata: { source: "wrong_practice" } };
   expect(levelAttempt(retry)).toBeNull();
   expect(
@@ -181,7 +182,11 @@ it("queues answers in batches of 50 with one attempt id and keeps them after a f
   mockApi.mockResolvedValue({});
   expect(await queue.flush()).toBe(true);
   expect(queue.size()).toBe(0);
-  const sent = mockApi.mock.calls.slice(1).map(([, i]) => JSON.parse(String(i?.body)));
+  const sent = mockApi.mock.calls
+    .slice(1)
+    .map(([, i]) => JSON.parse(String(i?.body)));
   expect(sent.map((b) => b.answers.length)).toEqual([50, 1]);
-  expect(sent.every((b) => b.attemptId === "run-1" && b.level === 2)).toBe(true);
+  expect(sent.every((b) => b.attemptId === "run-1" && b.level === 2)).toBe(
+    true,
+  );
 });

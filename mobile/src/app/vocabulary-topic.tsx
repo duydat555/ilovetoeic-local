@@ -4,6 +4,7 @@ import { uuid } from "expo";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Detail, Field, LoadState } from "../components/detail";
+import { SearchBox } from "../components/actions";
 import { Chip } from "../components/sheet-ui";
 import { PrimaryButton } from "../components/figma-ui";
 import { Copy } from "../components/ui";
@@ -89,6 +90,7 @@ export function TopicForm({
   return (
     <>
       <Field
+        compact
         label="Tên chủ đề"
         value={name}
         onChangeText={setName}
@@ -96,21 +98,23 @@ export function TopicForm({
         placeholder="Ví dụ: Từ vựng công sở"
       />
       <Field
+        compact
+        lines={2}
         label="Mô tả"
         value={description}
         onChangeText={setDescription}
         maxLength={180}
         multiline
       />
-      <Field
-        label="Chọn từ trong Sổ tay"
+      <Copy small muted>
+        Chọn từ trong Sổ tay · {selected.size} từ đã chọn
+      </Copy>
+      <SearchBox
+        accessibilityLabel="Chọn từ trong Sổ tay"
         value={search}
         onChangeText={setSearch}
         placeholder="Tìm từ tiếng Anh"
       />
-      <Copy small muted>
-        {selected.size} từ đã chọn
-      </Copy>
       <View>
         {words
           .filter((w) => w.word.toLowerCase().includes(search.toLowerCase()))

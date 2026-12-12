@@ -187,7 +187,12 @@ export function LessonContent({
   };
 
   /* ---------- results ---------- */
-  const markDone = (pm: string, sentenceId: string, score: number, hints: number) =>
+  const markDone = (
+    pm: string,
+    sentenceId: string,
+    score: number,
+    hints: number,
+  ) =>
     setProgress((prev) => {
       const old = prev[pm] || emptyProgress(index);
       const list = new Set(old.completedSentences);
@@ -221,7 +226,12 @@ export function LessonContent({
         completeBody(id, v.mode, v.sentenceId, v.index, v.score, v.hints),
       ),
     onSuccess: (_r, v) => {
-      markDone(LESSON_MODES[v.mode].progressMode, v.sentenceId, v.score, v.hints);
+      markDone(
+        LESSON_MODES[v.mode].progressMode,
+        v.sentenceId,
+        v.score,
+        v.hints,
+      );
       refreshLists(client);
     },
   });
@@ -238,7 +248,9 @@ export function LessonContent({
   };
   const resetSentence = useMutation({
     mutationFn: (v: { mode: LessonMode; sentenceId: string; index: number }) =>
-      service.saveProgress(resetSentenceBody(id, v.mode, v.sentenceId, v.index)),
+      service.saveProgress(
+        resetSentenceBody(id, v.mode, v.sentenceId, v.index),
+      ),
     onSuccess: (_r, v) => {
       const pm = LESSON_MODES[v.mode].progressMode;
       setProgress((prev) => {
@@ -253,7 +265,10 @@ export function LessonContent({
             ...old,
             completedSentences: list,
             sentenceScores: scores,
-            completionRate: Math.min(100, (list.length / Math.max(1, total)) * 100),
+            completionRate: Math.min(
+              100,
+              (list.length / Math.max(1, total)) * 100,
+            ),
           },
         };
       });
@@ -268,7 +283,11 @@ export function LessonContent({
       return next;
     });
     if (user && completed.has(sentence.id))
-      resetSentence.mutate({ mode: activeMode, sentenceId: sentence.id, index });
+      resetSentence.mutate({
+        mode: activeMode,
+        sentenceId: sentence.id,
+        index,
+      });
     setAttempt((a) => a + 1);
   };
   const resetMode = useMutation({

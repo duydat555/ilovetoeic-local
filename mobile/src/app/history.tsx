@@ -1,9 +1,16 @@
 import React, { useState } from "react";
-import { Alert, View } from "react-native";
+import { Alert } from "react-native";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Detail, LoadState, Chips } from "../components/detail";
-import { Card, Copy, Title, Button } from "../components/ui";
+import { Detail, LoadState } from "../components/detail";
+import {
+  ActionButton,
+  ActionMenu,
+  ActionRow,
+  SelectField,
+} from "../components/actions";
+import { RotateCcw, Trash2 } from "lucide-react-native";
+import { Card, Copy, Title } from "../components/ui";
 import { practiceProgress } from "../services/practice-progress";
 import { api, errorMessage } from "../core/api";
 import { useSession } from "../core/session";
@@ -64,15 +71,18 @@ export default function History() {
               : "Chưa có đề thi đầy đủ để tính điểm cao nhất."}
           </Copy>
         </Card>
-        <Chips<Mode>
-          items={[
-            { value: "all", label: "Tất cả" },
-            { value: "exam", label: "Thi thử" },
-            { value: "practice", label: "Luyện tập" },
-          ]}
-          value={mode}
-          onChange={setMode}
-        />
+        <ActionRow>
+          <SelectField<Mode>
+            label="Chế độ"
+            value={mode}
+            options={[
+              { value: "all", label: "Tất cả" },
+              { value: "exam", label: "Thi thử" },
+              { value: "practice", label: "Luyện tập" },
+            ]}
+            onChange={setMode}
+          />
+        </ActionRow>
         {!rows.length && (
           <Card>
             <Copy muted>Chưa có lượt nào trong mục này.</Copy>
@@ -140,44 +150,49 @@ function AttemptRow({
         {new Date(a.completedAt).toLocaleString("vi-VN")} ·{" "}
         {formatDuration(a.timeSpentSeconds)}
       </Copy>
-      <Button
-        title="Xem lại bài"
-        onPress={() =>
-          router.push({
-            pathname: "/attempt-review",
-            params: { id: a.id },
-          })
-        }
-      />
-      <View style={{ flexDirection: "row", gap: 12 }}>
-        {a.testId && a.mode === "exam" && (
-          <View style={{ flex: 1 }}>
-            <Button
-              title="Thi lại"
-              secondary
-              onPress={() =>
-                router.push({
-                  pathname: "/test-setup",
-                  params: {
-                    testId: a.testId!,
-                    title: a.testName || "Đề thi TOEIC",
-                    mode: "exam",
-                    parts: serializeParts(attemptParts(a)),
+      <ActionRow>
+        <ActionButton
+          title="Xem lại bài"
+          variant="primary"
+          onPress={() =>
+            router.push({
+              pathname: "/attempt-review",
+              params: { id: a.id },
+            })
+          }
+        />
+        <ActionMenu
+          accessibilityLabel="Thao tác khác"
+          title="Lượt học này"
+          items={[
+            ...(a.testId && a.mode === "exam"
+              ? [
+                  {
+                    label: "Thi lại",
+                    icon: RotateCcw,
+                    onPress: () =>
+                      router.push({
+                        pathname: "/test-setup",
+                        params: {
+                          testId: a.testId!,
+                          title: a.testName || "Đề thi TOEIC",
+                          mode: "exam",
+                          parts: serializeParts(attemptParts(a)),
+                        },
+                      }),
                   },
-                })
-              }
-            />
-          </View>
-        )}
-        <View style={{ flex: 1 }}>
-          <Button
-            title="Xóa lượt học"
-            secondary
-            disabled={deleting}
-            onPress={onDelete}
-          />
-        </View>
-      </View>
+                ]
+              : []),
+            {
+              label: "Xóa lượt học",
+              icon: Trash2,
+              destructive: true,
+              disabled: deleting,
+              onPress: onDelete,
+            },
+          ]}
+        />
+      </ActionRow>
     </Card>
   );
 }

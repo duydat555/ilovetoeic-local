@@ -10,7 +10,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { SavedWord } from "../src/services/vocabulary";
 
 type Call = [string, RequestInit | undefined];
-const mockApi = jest.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
+const mockApi =
+  jest.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
 jest.mock("../src/core/api", () => ({
   api: (path: string, init?: RequestInit) => mockApi(path, init),
   errorMessage: (e: Error) => e.message,

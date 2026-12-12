@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { SheetBody } from "../components/sheet-ui";
 import { PrimaryButton, TextButton } from "../components/figma-ui";
+import { ActionButton, ActionMenu, ActionRow } from "../components/actions";
 import { Copy, BoneyardSkeleton, ErrorState } from "../components/ui";
 import { useSession } from "../core/session";
 import {
@@ -100,59 +101,64 @@ export default function PartStatus() {
               ? `Lần gần nhất: ${Math.round(history[0].accuracyRate)}% đúng · ${new Date(history[0].completedAt).toLocaleDateString("vi-VN")}`
               : "Bạn chưa hoàn thành lượt luyện nào ở mức này."}
           </Copy>
-          <PrimaryButton
-            title="Bắt đầu lượt luyện mới"
-            onPress={() =>
-              router.replace({
-                pathname: "/practice-runner",
-                params: { part, level },
-              })
-            }
-          />
-          {count > 0 && (
-            <PrimaryButton
-              title={`Luyện lại ${count} câu sai`}
+          {clear.error && <Copy>{errorMessage(clear.error)}</Copy>}
+          <ActionRow>
+            <ActionButton
+              variant="primary"
+              title="Bắt đầu lượt luyện mới"
               onPress={() =>
                 router.replace({
                   pathname: "/practice-runner",
-                  params: { part, level, wrongSource: "level" },
+                  params: { part, level },
                 })
               }
             />
-          )}
-          <TextButton
-            title="Xem danh sách câu sai"
-            disabled={!count}
-            onPress={() =>
-              router.push({
-                pathname: "/wrong-questions",
-                params: { part, level },
-              })
-            }
-          />
-          {clear.error && <Copy>{errorMessage(clear.error)}</Copy>}
-          <TextButton
-            title={
-              clear.isPending
-                ? "Đang xóa lịch sử…"
-                : "Xóa lịch sử Part và Level này"
-            }
-            disabled={clear.isPending || (!history.length && !count)}
-            onPress={() =>
-              Alert.alert(
-                "Xóa lịch sử?",
-                `Lượt học, câu sai và bài đang làm của Part ${part} · Level ${level} sẽ được dọn. Câu đã lưu và ghi chú vẫn giữ nguyên.`,
-                [
-                  { text: "Giữ lại", style: "cancel" },
-                  {
-                    text: "Xóa lịch sử",
-                    style: "destructive",
-                    onPress: () => clear.mutate(),
-                  },
-                ],
-              )
-            }
-          />
+            {count > 0 && (
+              <ActionButton
+                title={`Luyện lại ${count} câu sai`}
+                onPress={() =>
+                  router.replace({
+                    pathname: "/practice-runner",
+                    params: { part, level, wrongSource: "level" },
+                  })
+                }
+              />
+            )}
+            <ActionMenu
+              accessibilityLabel="Thao tác khác"
+              items={[
+                {
+                  label: "Xem danh sách câu sai",
+                  disabled: !count,
+                  onPress: () =>
+                    router.push({
+                      pathname: "/wrong-questions",
+                      params: { part, level },
+                    }),
+                },
+                {
+                  label: clear.isPending
+                    ? "Đang xóa lịch sử…"
+                    : "Xóa lịch sử Part và Level này",
+                  destructive: true,
+                  disabled: clear.isPending || (!history.length && !count),
+                  onPress: () =>
+                    Alert.alert(
+                      "Xóa lịch sử?",
+                      `Lượt học, câu sai và bài đang làm của Part ${part} · Level ${level} sẽ được dọn. Câu đã lưu và ghi chú vẫn giữ nguyên.`,
+                      [
+                        { text: "Giữ lại", style: "cancel" },
+                        {
+                          text: "Xóa lịch sử",
+                          style: "destructive",
+                          onPress: () => clear.mutate(),
+                        },
+                      ],
+                    ),
+                },
+              ]}
+            />
+          </ActionRow>
         </>
       )}
       <TextButton title="Đóng" onPress={() => router.back()} />

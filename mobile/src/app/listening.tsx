@@ -13,7 +13,14 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useFeatureFlags } from "../core/features";
 import { useSession } from "../core/session";
 import { colors } from "../core/theme";
-import { Detail, Field, Chips } from "../components/detail";
+import { Detail } from "../components/detail";
+import {
+  ActionButton,
+  ActionRow,
+  SearchBox,
+  SelectField,
+} from "../components/actions";
+import { NotebookPen } from "lucide-react-native";
 import {
   BoneyardSkeleton,
   ErrorState,
@@ -23,7 +30,6 @@ import {
   Button,
 } from "../components/ui";
 import {
-  ChipScroller,
   SetCard,
   SetRow,
   Cover,
@@ -67,6 +73,12 @@ const sortItems: { value: LibrarySort; label: string }[] = [
   { value: "recent", label: "Học gần đây" },
   { value: "difficulty", label: "Độ khó" },
   { value: "title", label: "Theo tên" },
+];
+const kindItems: { value: LibraryFilters["kind"]; label: string }[] = [
+  { value: "all", label: "Tất cả loại" },
+  { value: "ets", label: "TOEIC" },
+  { value: "podcast", label: "Podcast" },
+  { value: "video", label: "Video" },
 ];
 const partItems = [
   { value: 0, label: "Mọi Part" },
@@ -179,9 +191,9 @@ export default function Listening() {
   );
   const testItems = useMemo(
     () => [
-      { value: null as number | null, label: "Mọi đề" },
+      { value: "all", label: "Mọi đề" },
       ...(tests.data?.tests || []).map((t) => ({
-        value: t.testNumber as number | null,
+        value: String(t.testNumber),
         label: t.title,
       })),
     ],
@@ -226,7 +238,7 @@ export default function Listening() {
               </View>
               <Image
                 source={require("../../assets/brand/listening-fox.png")}
-                style={{ width: 135, height: 160 }}
+                style={{ width: 90, height: 107 }}
                 contentFit="contain"
               />
             </Card>
@@ -254,23 +266,23 @@ export default function Listening() {
                 </Copy>
               </Card>
             )}
-            {user && (
-              <Button
-                title="Ghi chú của tôi"
-                secondary
-                onPress={() => router.push("/listening-notes")}
-              />
-            )}
-            <View style={{ gap: 8 }}>
-              <Copy muted>Kỹ năng muốn luyện</Copy>
-              <Chips
-                items={skillItems}
+            <ActionRow justify="space-between">
+              <SelectField
+                label="Kỹ năng muốn luyện"
                 value={activeSkill ?? "auto"}
+                options={skillItems}
                 onChange={(v) =>
                   chooseSkill(v === "auto" ? null : (v as SkillKey))
                 }
               />
-            </View>
+              {user && (
+                <ActionButton
+                  title="Ghi chú của tôi"
+                  icon={NotebookPen}
+                  onPress={() => router.push("/listening-notes")}
+                />
+              )}
+            </ActionRow>
             {user && showRows && reviewSets.length > 0 && (
               <View style={{ gap: 10 }}>
                 <Title small>Cần ôn</Title>
@@ -290,9 +302,8 @@ export default function Listening() {
                 {mixSets.map((s) => (
                   <SetRow key={s.id} set={s} onPress={() => open(s)} />
                 ))}
-                <Button
+                <ActionButton
                   title={mix.isFetching ? "Đang đổi bài…" : "Đổi bài khác"}
-                  secondary
                   disabled={mix.isFetching}
                   onPress={() =>
                     setSeen((old) =>
@@ -305,59 +316,63 @@ export default function Listening() {
                 />
               </View>
             )}
-            <Field
-              label="Tìm bài nghe"
-              value={searchInput}
-              onChangeText={onSearch}
-              autoCorrect={false}
-            />
-            <Chips
-              items={[
-                { value: "all", label: "Tất cả" },
-                { value: "ets", label: "TOEIC" },
-                { value: "podcast", label: "Podcast" },
-                { value: "video", label: "Video" },
-              ]}
-              value={filters.kind}
-              onChange={(v) => patch({ kind: v as LibraryFilters["kind"] })}
-            />
-            {filters.kind === "ets" && (
-              <>
-                <Chips
-                  items={partItems}
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <SearchBox
+                style={{ flex: 1 }}
+                accessibilityLabel="Tìm bài nghe"
+                placeholder="Tìm bài nghe"
+                value={searchInput}
+                onChangeText={onSearch}
+              />
+              <SelectField
+                label="Loại bài"
+                value={filters.kind}
+                options={kindItems}
+                onChange={(v) => patch({ kind: v })}
+              />
+            </View>
+            <ActionRow>
+              {filters.kind === "ets" && (
+                <SelectField
+                  label="Part"
                   value={filters.part}
+                  options={partItems}
                   onChange={(v) => patch({ part: v })}
                 />
-                {testItems.length > 1 && (
-                  <ChipScroller
-                    label="Đề thi"
-                    items={testItems}
-                    value={filters.test}
-                    onChange={(v) => patch({ test: v })}
-                  />
-                )}
-              </>
-            )}
-            {categoryItems.length > 1 && (
-              <ChipScroller
-                label="Chủ đề"
-                items={categoryItems}
-                value={filters.category}
-                onChange={(v) => patch({ category: v })}
+              )}
+              {filters.kind === "ets" && testItems.length > 1 && (
+                <SelectField
+                  label="Đề thi"
+                  value={filters.test == null ? "all" : String(filters.test)}
+                  options={testItems}
+                  onChange={(v) =>
+                    patch({ test: v === "all" ? null : Number(v) })
+                  }
+                />
+              )}
+              {categoryItems.length > 1 && (
+                <SelectField
+                  label="Chủ đề"
+                  value={filters.category}
+                  options={categoryItems}
+                  onChange={(v) => patch({ category: v })}
+                />
+              )}
+              {user && (
+                <SelectField
+                  label="Trạng thái"
+                  value={filters.status}
+                  options={statusItems}
+                  onChange={(v) => patch({ status: v })}
+                />
+              )}
+              <SelectField
+                label="Sắp xếp"
+                value={filters.sort}
+                options={sortItems}
+                onChange={(v) => patch({ sort: v })}
               />
-            )}
-            {user && (
-              <Chips
-                items={statusItems}
-                value={filters.status}
-                onChange={(v) => patch({ status: v })}
-              />
-            )}
-            <Chips
-              items={sortItems}
-              value={filters.sort}
-              onChange={(v) => patch({ sort: v })}
-            />
+            </ActionRow>
           </View>
         }
         ListEmptyComponent={

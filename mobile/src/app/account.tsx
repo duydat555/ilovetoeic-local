@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import { Detail, Field, json } from "../components/detail";
 import { Button, Copy } from "../components/ui";
+import { ActionButton, ActionRow } from "../components/actions";
 import { api, errorMessage } from "../core/api";
 import { useSession } from "../core/session";
 import { colors, fonts } from "../core/theme";
@@ -60,32 +61,37 @@ function ExamDatePicker({
     />
   );
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 6 }}>
       <Copy small muted>
         Ngày thi dự kiến
       </Copy>
       {Platform.OS === "ios" ? (
-        value ? (
-          <View style={{ alignItems: "flex-start" }}>{picker}</View>
-        ) : (
-          <Button
-            title="Chọn ngày thi"
-            secondary
-            onPress={() => onChange(isoDate(today))}
-          />
-        )
+        <ActionRow>
+          {value ? (
+            picker
+          ) : (
+            <ActionButton
+              title="Chọn ngày thi"
+              onPress={() => onChange(isoDate(today))}
+            />
+          )}
+          {!!value && (
+            <ActionButton title="Bỏ ngày thi" onPress={() => onChange("")} />
+          )}
+        </ActionRow>
       ) : (
         <>
           {open && picker}
-          <Button
-            title={value ? `Ngày thi: ${showDate(value)}` : "Chọn ngày thi"}
-            secondary
-            onPress={() => setOpen(true)}
-          />
+          <ActionRow>
+            <ActionButton
+              title={value ? `Ngày thi: ${showDate(value)}` : "Chọn ngày thi"}
+              onPress={() => setOpen(true)}
+            />
+            {!!value && (
+              <ActionButton title="Bỏ ngày thi" onPress={() => onChange("")} />
+            )}
+          </ActionRow>
         </>
-      )}
-      {!!value && (
-        <Button title="Bỏ ngày thi" secondary onPress={() => onChange("")} />
       )}
     </View>
   );
@@ -132,13 +138,13 @@ function AvatarEditor() {
     }
   };
   return (
-    <View style={{ gap: 12, alignItems: "flex-start" }}>
+    <View style={{ gap: 12, flexDirection: "row", alignItems: "center" }}>
       <View
         accessibilityLabel="Ảnh đại diện"
         style={{
-          width: 96,
-          height: 96,
-          borderRadius: 48,
+          width: 80,
+          height: 80,
+          borderRadius: 40,
           overflow: "hidden",
           backgroundColor: colors.blue,
           alignItems: "center",
@@ -148,54 +154,57 @@ function AvatarEditor() {
         {canShowAvatar(shown) && !(broken && !pending) ? (
           <Image
             source={{ uri: shown }}
-            style={{ width: 96, height: 96 }}
+            style={{ width: 80, height: 80 }}
             onError={() => setBroken(true)}
           />
         ) : (
           <Text
-            style={{ fontFamily: fonts.bold, fontSize: 36, color: colors.navy }}
+            style={{ fontFamily: fonts.bold, fontSize: 30, color: colors.navy }}
           >
             {initial}
           </Text>
         )}
       </View>
-      {!!pending && (
-        <Copy small muted>
-          Ảnh mới chưa được lưu.
-        </Copy>
-      )}
-      {!!error && <Copy>{error}</Copy>}
-      {pending ? (
-        <View style={{ alignSelf: "stretch", gap: 8 }}>
-          <Button
-            title={busy ? "Đang lưu ảnh…" : "Lưu ảnh đại diện"}
-            disabled={busy}
-            onPress={() => void save()}
-          />
-          <Button
-            title="Chọn ảnh khác"
-            secondary
-            disabled={busy}
-            onPress={() => void choose()}
-          />
-          <Button
-            title="Hủy"
-            secondary
-            disabled={busy}
-            onPress={() => {
-              setPending(null);
-              setError("");
-            }}
-          />
-        </View>
-      ) : (
-        <Button
-          title={busy ? "Đang mở thư viện…" : "Đổi ảnh đại diện"}
-          secondary
-          disabled={busy}
-          onPress={() => void choose()}
-        />
-      )}
+      <View style={{ flex: 1, gap: 8 }}>
+        {!!pending && (
+          <Copy small muted>
+            Ảnh mới chưa được lưu.
+          </Copy>
+        )}
+        {!!error && <Copy>{error}</Copy>}
+        {pending ? (
+          <ActionRow>
+            <ActionButton
+              variant="primary"
+              title={busy ? "Đang lưu ảnh…" : "Lưu ảnh đại diện"}
+              disabled={busy}
+              onPress={() => void save()}
+            />
+            <ActionButton
+              title="Chọn ảnh khác"
+              disabled={busy}
+              onPress={() => void choose()}
+            />
+            <ActionButton
+              variant="ghost"
+              title="Hủy"
+              disabled={busy}
+              onPress={() => {
+                setPending(null);
+                setError("");
+              }}
+            />
+          </ActionRow>
+        ) : (
+          <ActionRow>
+            <ActionButton
+              title={busy ? "Đang mở thư viện…" : "Đổi ảnh đại diện"}
+              disabled={busy}
+              onPress={() => void choose()}
+            />
+          </ActionRow>
+        )}
+      </View>
     </View>
   );
 }
@@ -241,9 +250,10 @@ function AccountForm() {
     onSuccess: () => Alert.alert("Đã lưu hồ sơ"),
   });
   return (
-    <View style={{ gap: 20 }}>
+    <View style={{ gap: 14 }}>
       <AvatarEditor />
       <Field
+        compact
         label={student ? "Tên và khóa" : "Họ tên"}
         value={name}
         onChangeText={setName}
@@ -259,6 +269,7 @@ function AccountForm() {
       )}
       {student && (
         <Field
+          compact
           label="Họ và tên đệm"
           value={family}
           onChangeText={setFamily}
@@ -267,6 +278,7 @@ function AccountForm() {
         />
       )}
       <Field
+        compact
         label="Email"
         value={email}
         onChangeText={setEmail}
@@ -274,6 +286,7 @@ function AccountForm() {
         keyboardType="email-address"
       />
       <Field
+        compact
         label="Mục tiêu TOEIC"
         value={target}
         onChangeText={setTarget}

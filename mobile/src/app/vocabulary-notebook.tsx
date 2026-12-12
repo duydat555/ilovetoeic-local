@@ -2,11 +2,25 @@ import React, { useMemo, useState } from "react";
 import { Alert, FlatList, View } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, FolderOpen } from "lucide-react-native";
+import {
+  BookOpen,
+  FolderOpen,
+  ListChecks,
+  ListPlus,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react-native";
 import { TabScreen, ListGroup } from "../components/dash";
-import { Field } from "../components/detail";
+import {
+  ActionButton,
+  ActionMenu,
+  ActionRow,
+  SearchBox,
+  SelectField,
+} from "../components/actions";
 import { Segmented, PickRow, StateBlock } from "../components/sheet-ui";
-import { PrimaryButton, TextButton } from "../components/figma-ui";
+import { PrimaryButton } from "../components/figma-ui";
 import { Copy, ErrorState, BoneyardSkeleton } from "../components/ui";
 import {
   BATCH_DELETE_LIMIT,
@@ -222,117 +236,159 @@ export default function Notebook() {
                   )}
                   {view === "words" ? (
                     <>
-                      <Field
-                        label="Tìm trong sổ tay"
-                        value={search}
-                        onChangeText={setSearch}
-                        placeholder="Từ tiếng Anh hoặc nghĩa"
-                      />
-                      <Segmented
-                        options={[
-                          { key: "all", label: "Tất cả" },
-                          { key: "review", label: "Cần ôn" },
-                          { key: "known", label: "Đã nhớ" },
-                        ]}
-                        value={filter}
-                        onChange={setFilter}
-                      />
-                      <Copy small muted>
-                        {visible.length} từ
-                      </Copy>
+                      <View style={{ flexDirection: "row", gap: 8 }}>
+                        <SearchBox
+                          style={{ flex: 1 }}
+                          accessibilityLabel="Tìm trong sổ tay"
+                          value={search}
+                          onChangeText={setSearch}
+                          placeholder="Từ tiếng Anh hoặc nghĩa"
+                        />
+                        <SelectField
+                          label="Lọc từ"
+                          value={filter}
+                          options={[
+                            { value: "all", label: "Tất cả" },
+                            { value: "review", label: "Cần ôn" },
+                            { value: "known", label: "Đã nhớ" },
+                          ]}
+                          onChange={setFilter}
+                        />
+                      </View>
                       {selecting ? (
                         <>
-                          <Copy>
-                            Đã chọn {chosen.length} từ. Chạm vào từ để chọn hoặc
-                            bỏ chọn.
-                          </Copy>
-                          <TextButton
-                            title="Chọn tất cả từ đang hiển thị"
-                            disabled={deleting || !visible.length}
-                            onPress={() =>
-                              setSelected(new Set(visible.map((w) => w.id)))
-                            }
-                          />
+                          <ActionRow justify="space-between">
+                            <Copy>
+                              Đã chọn {chosen.length}/{visible.length} từ
+                            </Copy>
+                            <ActionRow>
+                              <ActionButton
+                                title="Chọn hết"
+                                disabled={deleting || !visible.length}
+                                onPress={() =>
+                                  setSelected(new Set(visible.map((w) => w.id)))
+                                }
+                              />
+                              <ActionButton
+                                title={deleting ? "Đang xóa…" : "Xóa"}
+                                icon={Trash2}
+                                variant="danger"
+                                accessibilityLabel={`Xóa ${chosen.length} từ đã chọn`}
+                                disabled={deleting || !chosen.length}
+                                onPress={confirmDelete}
+                              />
+                              <ActionButton
+                                title="Xong"
+                                variant="ghost"
+                                accessibilityLabel="Thoát chế độ chọn"
+                                disabled={deleting}
+                                onPress={stopSelecting}
+                              />
+                            </ActionRow>
+                          </ActionRow>
                           {!!deleteError && <Copy>{deleteError}</Copy>}
-                          <PrimaryButton
-                            title={`Xóa ${chosen.length} từ đã chọn`}
-                            loading={deleting}
-                            disabled={!chosen.length}
-                            onPress={confirmDelete}
-                          />
-                          <TextButton
-                            title="Thoát chế độ chọn"
-                            disabled={deleting}
-                            onPress={stopSelecting}
-                          />
                         </>
                       ) : (
-                        <TextButton
-                          title="Chọn nhiều từ"
-                          disabled={!visible.length}
-                          onPress={() => setSelecting(true)}
-                        />
+                        <ActionRow justify="space-between">
+                          <Copy small muted>
+                            {visible.length} từ
+                          </Copy>
+                          <ActionRow>
+                            <ActionButton
+                              title="Ôn tập"
+                              icon={BookOpen}
+                              variant="primary"
+                              accessibilityLabel="Ôn chủ đề này"
+                              disabled={!words.length}
+                              onPress={() =>
+                                router.push({
+                                  pathname: "/vocabulary-study",
+                                  params: { topicId: topic?.id || "" },
+                                })
+                              }
+                            />
+                            <ActionMenu
+                              kind="add"
+                              accessibilityLabel="Thêm từ"
+                              items={[
+                                ...(topic
+                                  ? []
+                                  : [
+                                      {
+                                        label: "Thêm từ mới",
+                                        icon: Plus,
+                                        onPress: () => router.push("/word"),
+                                      },
+                                    ]),
+                                {
+                                  label: "Thêm nhiều từ",
+                                  icon: ListPlus,
+                                  onPress: () =>
+                                    router.push({
+                                      pathname: "/vocabulary-bulk-add",
+                                      params: topic
+                                        ? { topicId: topic.id }
+                                        : {},
+                                    }),
+                                },
+                              ]}
+                            />
+                            <ActionMenu
+                              accessibilityLabel="Thao tác khác"
+                              items={[
+                                {
+                                  label: "Chọn nhiều từ",
+                                  icon: ListChecks,
+                                  disabled: !visible.length,
+                                  onPress: () => setSelecting(true),
+                                },
+                                ...(topic
+                                  ? [
+                                      {
+                                        label: "Sửa chủ đề",
+                                        icon: Pencil,
+                                        onPress: () =>
+                                          router.push({
+                                            pathname: "/vocabulary-topic",
+                                            params: { id: topic.id },
+                                          }),
+                                      },
+                                      {
+                                        label: remove.isPending
+                                          ? "Đang xóa…"
+                                          : "Xóa chủ đề",
+                                        icon: Trash2,
+                                        destructive: true,
+                                        onPress: () => {
+                                          if (!remove.isPending)
+                                            Alert.alert(
+                                              "Xóa chủ đề?",
+                                              "Các từ vẫn được giữ trong Sổ tay.",
+                                              [
+                                                {
+                                                  text: "Giữ lại",
+                                                  style: "cancel",
+                                                },
+                                                {
+                                                  text: "Xóa chủ đề",
+                                                  style: "destructive",
+                                                  onPress: () =>
+                                                    remove.mutate(),
+                                                },
+                                              ],
+                                            );
+                                        },
+                                      },
+                                    ]
+                                  : []),
+                              ]}
+                            />
+                          </ActionRow>
+                        </ActionRow>
                       )}
-                      <PrimaryButton
-                        title="Ôn chủ đề này"
-                        disabled={!words.length}
-                        onPress={() =>
-                          router.push({
-                            pathname: "/vocabulary-study",
-                            params: { topicId: topic?.id || "" },
-                          })
-                        }
-                      />
-                      {topic ? (
-                        <>
-                          <TextButton
-                            title="Sửa chủ đề"
-                            onPress={() =>
-                              router.push({
-                                pathname: "/vocabulary-topic",
-                                params: { id: topic.id },
-                              })
-                            }
-                          />
-                          <TextButton
-                            title={
-                              remove.isPending ? "Đang xóa…" : "Xóa chủ đề"
-                            }
-                            onPress={() => {
-                              if (!remove.isPending)
-                                Alert.alert(
-                                  "Xóa chủ đề?",
-                                  "Các từ vẫn được giữ trong Sổ tay.",
-                                  [
-                                    { text: "Giữ lại", style: "cancel" },
-                                    {
-                                      text: "Xóa chủ đề",
-                                      style: "destructive",
-                                      onPress: () => remove.mutate(),
-                                    },
-                                  ],
-                                );
-                            }}
-                          />
-                          {remove.error && (
-                            <Copy>{errorMessage(remove.error)}</Copy>
-                          )}
-                        </>
-                      ) : (
-                        <TextButton
-                          title="Thêm từ mới"
-                          onPress={() => router.push("/word")}
-                        />
+                      {remove.error && (
+                        <Copy>{errorMessage(remove.error)}</Copy>
                       )}
-                      <TextButton
-                        title="Thêm nhiều từ"
-                        onPress={() =>
-                          router.push({
-                            pathname: "/vocabulary-bulk-add",
-                            params: topic ? { topicId: topic.id } : {},
-                          })
-                        }
-                      />
                     </>
                   ) : (
                     <>

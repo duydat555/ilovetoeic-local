@@ -47,7 +47,9 @@ export function EvidencePanel({
   title?: string;
 }) {
   const [open, setOpen] = useState(true);
-  const pair = evidence.paraphrase ? splitParaphrase(evidence.paraphrase) : null;
+  const pair = evidence.paraphrase
+    ? splitParaphrase(evidence.paraphrase)
+    : null;
   const Chevron = open ? ChevronUp : ChevronDown;
   return (
     <View

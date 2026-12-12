@@ -5,6 +5,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Headphones, LockKeyhole, Minus, Plus, Zap } from "lucide-react-native";
 import { Detail, LoadState, Chips, Field, Row } from "../components/detail";
 import { PressableScale as Pressable } from "../components/motion";
+import { ActionButton, ActionRow } from "../components/actions";
 import { Card, Copy, Title, Button } from "../components/ui";
 import { Notice } from "../components/auth";
 import { tint } from "../components/dash";
@@ -124,7 +125,7 @@ export default function Arena() {
                 />
               )}
               <Title small>Chọn chế độ</Title>
-              <View style={{ gap: 8 }}>
+              <View style={{ flexDirection: "row", gap: 8 }}>
                 {lobby.data.modes.map((m) => {
                   const selected = mode === m.id;
                   const Icon = m.id === "listening" ? Headphones : Zap;
@@ -134,7 +135,11 @@ export default function Arena() {
                       accessibilityRole="button"
                       accessibilityState={{ selected }}
                       onPress={() => setMode(m.id)}
-                      style={[st.option, selected && st.optionOn]}
+                      style={[
+                        st.option,
+                        { flex: 1, alignItems: "flex-start" },
+                        selected && st.optionOn,
+                      ]}
                     >
                       <Icon color={colors.navy} size={20} />
                       <View style={{ flex: 1 }}>
@@ -238,43 +243,56 @@ export default function Arena() {
               {action.error && (
                 <Notice tone="error">{errorMessage(action.error)}</Notice>
               )}
-              <Button
-                title="Ghép trận nhanh"
-                disabled={action.isPending || !affordable}
-                onPress={() => action.mutate("quick")}
-              />
-              <Button
-                title="Tạo phòng"
-                secondary
-                disabled={action.isPending || !affordable}
-                onPress={() =>
-                  Alert.alert(
-                    "Tạo phòng thách đấu?",
-                    `${ARENA_MODE_LABELS[mode]} · Cược ${format(wager)} XP. XP được tạm giữ khi tạo phòng; mời bạn bè bằng mã 6 ký tự.`,
-                    [
-                      { text: "Để sau", style: "cancel" },
-                      {
-                        text: "Tạo phòng",
-                        onPress: () => action.mutate("room"),
-                      },
-                    ],
-                  )
-                }
-              />
-              <Field
-                label="Mã phòng"
-                placeholder="VD: AB3XYZ"
-                autoCapitalize="characters"
-                autoCorrect={false}
-                maxLength={6}
-                value={code}
-                onChangeText={(t) => setCode(normalizeJoinCode(t))}
-              />
-              <Button
-                title="Vào phòng"
-                disabled={action.isPending || code.length !== 6}
-                onPress={() => action.mutate("join")}
-              />
+              <ActionRow>
+                <ActionButton
+                  title="Ghép trận nhanh"
+                  variant="primary"
+                  icon={Zap}
+                  style={{ flex: 1 }}
+                  disabled={action.isPending || !affordable}
+                  onPress={() => action.mutate("quick")}
+                />
+                <ActionButton
+                  title="Tạo phòng"
+                  style={{ flex: 1 }}
+                  disabled={action.isPending || !affordable}
+                  onPress={() =>
+                    Alert.alert(
+                      "Tạo phòng thách đấu?",
+                      `${ARENA_MODE_LABELS[mode]} · Cược ${format(wager)} XP. XP được tạm giữ khi tạo phòng; mời bạn bè bằng mã 6 ký tự.`,
+                      [
+                        { text: "Để sau", style: "cancel" },
+                        {
+                          text: "Tạo phòng",
+                          onPress: () => action.mutate("room"),
+                        },
+                      ],
+                    )
+                  }
+                />
+              </ActionRow>
+              <View
+                style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}
+              >
+                <Field
+                  compact
+                  containerStyle={{ flex: 1 }}
+                  label="Mã phòng"
+                  placeholder="VD: AB3XYZ"
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  maxLength={6}
+                  value={code}
+                  onChangeText={(t) => setCode(normalizeJoinCode(t))}
+                />
+                <ActionButton
+                  title="Vào phòng"
+                  variant="primary"
+                  style={{ minHeight: 46 }}
+                  disabled={action.isPending || code.length !== 6}
+                  onPress={() => action.mutate("join")}
+                />
+              </View>
               {nextTier && (
                 <Copy muted small>
                   Mở mức cược {nextTier.name}: {format(lobby.data.balance)} /{" "}

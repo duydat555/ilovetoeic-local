@@ -1,13 +1,16 @@
 import React, { useMemo, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Alert } from "react-native";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Detail, LoadState } from "../components/detail";
 import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { Detail, LoadState, Chips } from "../components/detail";
-import { Copy, Title, Button, Card } from "../components/ui";
+  ActionButton,
+  ActionMenu,
+  ActionRow,
+  SelectField,
+} from "../components/actions";
+import { Trash2 } from "lucide-react-native";
+import { Copy, Title, Card } from "../components/ui";
 import { errorMessage } from "../core/api";
 import { useSession } from "../core/session";
 import {
@@ -81,10 +84,7 @@ export default function WrongQuestions() {
     onSettled: () => void invalidatePracticeProgress(cache),
     onError: (e) => Alert.alert("Chưa xóa được câu sai", errorMessage(e)),
   });
-  const confirmClear = (
-    targets: Scope[] | "all-tests",
-    label: string,
-  ) =>
+  const confirmClear = (targets: Scope[] | "all-tests", label: string) =>
     Alert.alert(
       "Xóa câu sai?",
       `Câu sai của ${label} sẽ được xóa. Câu đã lưu và ghi chú vẫn được giữ.`,
@@ -108,14 +108,38 @@ export default function WrongQuestions() {
   return (
     <Detail title="Câu sai cần ôn" auth>
       <Copy muted>Câu được tự gỡ khi bạn luyện lại và trả lời đúng.</Copy>
-      <Chips
-        items={[
-          { value: "level", label: "Luyện theo Level" },
-          { value: "test", label: "Đề thi" },
-        ]}
-        value={source}
-        onChange={setSource}
-      />
+      <ActionRow justify="space-between">
+        <SelectField<Source>
+          label="Nguồn câu sai"
+          value={source}
+          options={[
+            { value: "level", label: "Luyện theo Level" },
+            { value: "test", label: "Đề thi" },
+          ]}
+          onChange={setSource}
+        />
+        {groups.length > 1 && (
+          <ActionMenu
+            accessibilityLabel="Thao tác khác"
+            title="Câu sai"
+            items={[
+              {
+                label:
+                  source === "level"
+                    ? "Xóa tất cả câu sai luyện theo Level"
+                    : "Xóa tất cả câu sai đề thi",
+                icon: Trash2,
+                destructive: true,
+                disabled: clear.isPending,
+                onPress: () =>
+                  source === "test"
+                    ? confirmClear("all-tests", "mọi đề thi")
+                    : confirmClear(groups, "mọi Part và Level ở đây"),
+              },
+            ]}
+          />
+        )}
+      </ActionRow>
       <LoadState
         query={q}
         empty={!groups.length}
@@ -125,35 +149,24 @@ export default function WrongQuestions() {
           <Card key={scope.key} style={{ gap: 12 }}>
             <Title small>{scope.title}</Title>
             <Copy muted>{scope.count} câu cần ôn lại</Copy>
-            <Button
-              title={`Luyện lại ${scope.count} câu sai`}
-              onPress={() => retry(scope)}
-            />
-            <Button
-              title="Xóa câu sai mục này"
-              secondary
-              disabled={clear.isPending}
-              onPress={() => confirmClear([scope], scope.title)}
-            />
+            <ActionRow>
+              <ActionButton
+                title={`Luyện lại ${scope.count} câu sai`}
+                variant="primary"
+                onPress={() => retry(scope)}
+              />
+              <ActionButton
+                title="Xóa câu sai mục này"
+                icon={Trash2}
+                iconOnly
+                variant="danger"
+                disabled={clear.isPending}
+                onPress={() => confirmClear([scope], scope.title)}
+              />
+            </ActionRow>
           </Card>
         ))}
       </LoadState>
-      {groups.length > 1 && (
-        <Button
-          title={
-            source === "level"
-              ? "Xóa tất cả câu sai luyện theo Level"
-              : "Xóa tất cả câu sai đề thi"
-          }
-          secondary
-          disabled={clear.isPending}
-          onPress={() =>
-            source === "test"
-              ? confirmClear("all-tests", "mọi đề thi")
-              : confirmClear(groups, "mọi Part và Level ở đây")
-          }
-        />
-      )}
     </Detail>
   );
 }

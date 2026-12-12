@@ -14,7 +14,7 @@ describe("parseQuestionEvidence", () => {
   });
   it("splits numbered citations and the paraphrase", () => {
     const e = parseQuestionEvidence(
-      "<p>Dẫn chứng 1: \"We will meet\" (Chúng ta sẽ gặp)</p><p>Dẫn chứng 2: \"at noon\"</p>\nParaphrase: meet ⇒ get together",
+      '<p>Dẫn chứng 1: "We will meet" (Chúng ta sẽ gặp)</p><p>Dẫn chứng 2: "at noon"</p>\nParaphrase: meet ⇒ get together',
     );
     expect(e?.citations).toEqual([
       { label: "Dẫn chứng 1", text: '"We will meet" (Chúng ta sẽ gặp)' },
@@ -60,9 +60,7 @@ describe("parseKeyVocabulary", () => {
     ]);
   });
   it("handles JSON arrays and empty input", () => {
-    expect(
-      parseKeyVocabulary('[{"word":"a","meaning":"b"},"c"]'),
-    ).toEqual([
+    expect(parseKeyVocabulary('[{"word":"a","meaning":"b"},"c"]')).toEqual([
       { word: "a", meaning: "b" },
       { word: "c", meaning: "" },
     ]);

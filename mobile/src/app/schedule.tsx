@@ -1,11 +1,32 @@
 import React, { useState } from "react";
 import { Alert, Text, View } from "react-native";
 import { router } from "expo-router";
-import { Check, Square } from "lucide-react-native";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  MessageCircle,
+  Pencil,
+  Play,
+  Plus,
+  Square,
+  SkipForward,
+  StopCircle,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react-native";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Detail, LoadState, Field, Chips } from "../components/detail";
+import { Detail, LoadState, Field } from "../components/detail";
 import { Button, Card, Copy, Title } from "../components/ui";
 import { PressableScale as Pressable } from "../components/motion";
+import {
+  ActionButton,
+  ActionMenu,
+  ActionRow,
+  SelectField,
+} from "../components/actions";
 import {
   scheduleService as service,
   ACTIVITY_OPTIONS,
@@ -128,11 +149,12 @@ function AdjustPanel({
       ) : preview.error ? (
         <>
           <Copy>{errorMessage(preview.error)}</Copy>
-          <Button
-            title="Thử lại"
-            secondary
-            onPress={() => void preview.refetch()}
-          />
+          <ActionRow>
+            <ActionButton
+              title="Thử lại"
+              onPress={() => void preview.refetch()}
+            />
+          </ActionRow>
         </>
       ) : data ? (
         <>
@@ -176,25 +198,27 @@ function AdjustPanel({
             ))
           )}
           {apply.error && <Copy>{errorMessage(apply.error)}</Copy>}
-          {data.changes.length > 0 && (
-            <Button
-              title={
-                apply.isPending
-                  ? "Đang áp dụng…"
-                  : `Áp dụng ${chosen.length} thay đổi`
-              }
-              disabled={apply.isPending || chosen.length === 0}
-              onPress={() => apply.mutate()}
-            />
-          )}
         </>
       ) : null}
-      <Button
-        title="Đóng"
-        secondary
-        disabled={apply.isPending}
-        onPress={onClose}
-      />
+      <ActionRow justify="flex-end">
+        <ActionButton
+          title="Đóng"
+          disabled={apply.isPending}
+          onPress={onClose}
+        />
+        {!!data && data.changes.length > 0 && (
+          <ActionButton
+            variant="primary"
+            title={
+              apply.isPending
+                ? "Đang áp dụng…"
+                : `Áp dụng ${chosen.length} thay đổi`
+            }
+            disabled={apply.isPending || chosen.length === 0}
+            onPress={() => apply.mutate()}
+          />
+        )}
+      </ActionRow>
     </Card>
   );
 }
@@ -224,39 +248,56 @@ function SessionCard({
         {STATUS_TEXT[s.status] ?? STATUS_TEXT.planned}
         {s.status === "done" && s.autoCompleted ? " · tự ghi nhận" : ""}
       </Copy>
-      {s.status === "planned" ? (
-        <>
-          {!!s.link && (
-            <Button title="Bắt đầu học" onPress={() => openScreen(s.link)} />
-          )}
-          <Button
-            title="Đã học"
-            secondary
+      <ActionRow>
+        {s.status === "planned" ? (
+          <>
+            {!!s.link && (
+              <ActionButton
+                title="Bắt đầu học"
+                icon={Play}
+                variant="primary"
+                onPress={() => openScreen(s.link)}
+              />
+            )}
+            <ActionButton
+              title="Đã học"
+              icon={Check}
+              disabled={busy}
+              onPress={() => onStatus("done")}
+            />
+          </>
+        ) : (
+          <ActionButton
+            title="Hoàn tác"
+            icon={Undo2}
             disabled={busy}
-            onPress={() => onStatus("done")}
+            onPress={() => onStatus("planned")}
           />
-          <Button
-            title="Bỏ qua buổi này"
-            secondary
-            disabled={busy}
-            onPress={() => onStatus("skipped")}
-          />
-        </>
-      ) : (
-        <Button
-          title="Hoàn tác"
-          secondary
+        )}
+        <ActionMenu
+          accessibilityLabel={`Thao tác khác cho ${s.title}`}
+          title="Thao tác với buổi học"
           disabled={busy}
-          onPress={() => onStatus("planned")}
+          items={[
+            ...(s.status === "planned"
+              ? [
+                  {
+                    label: "Bỏ qua buổi này",
+                    icon: SkipForward,
+                    onPress: () => onStatus("skipped"),
+                  },
+                ]
+              : []),
+            { label: "Sửa buổi học", icon: Pencil, onPress: onEdit },
+            {
+              label: "Xóa buổi học",
+              icon: Trash2,
+              destructive: true,
+              onPress: onDelete,
+            },
+          ]}
         />
-      )}
-      <Button title="Sửa buổi học" secondary disabled={busy} onPress={onEdit} />
-      <Button
-        title="Xóa buổi học"
-        secondary
-        disabled={busy}
-        onPress={onDelete}
-      />
+      </ActionRow>
     </Card>
   );
 }
@@ -354,62 +395,84 @@ export default function Schedule() {
   const form = (
     <Card
       color={colors.white}
-      style={{ gap: 16, borderWidth: 1, borderColor: colors.line }}
+      style={{ gap: 12, borderWidth: 1, borderColor: colors.line }}
     >
       <Field
+        compact
         label="Tên buổi học"
         value={draft.title}
         maxLength={120}
         onChangeText={(title) => setDraft({ ...draft, title })}
       />
-      <Field
-        label="Ngày (năm-tháng-ngày)"
-        value={draft.date}
-        placeholder="2026-12-20"
-        onChangeText={(date) => setDraft({ ...draft, date })}
-      />
-      <Field
-        label="Giờ bắt đầu (05:00–23:30)"
-        value={draft.startTime}
-        placeholder="19:00"
-        onChangeText={(startTime) => setDraft({ ...draft, startTime })}
-      />
-      <Field
-        label="Số phút (10–180)"
-        value={draft.minutes ? String(draft.minutes) : ""}
-        keyboardType="number-pad"
-        maxLength={3}
-        onChangeText={(v) => setDraft({ ...draft, minutes: Number(v) || 0 })}
-      />
-      <Text
-        style={{
-          fontFamily: fonts.medium,
-          fontSize: 14,
-          color: colors.navy,
-        }}
-      >
-        Hoạt động
-      </Text>
-      <Chips
-        items={ACTIVITY_OPTIONS}
-        value={draft.activity}
-        onChange={(activity) => setDraft({ ...draft, activity })}
-      />
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <Field
+          compact
+          containerStyle={{ flex: 1 }}
+          label="Ngày (năm-tháng-ngày)"
+          value={draft.date}
+          placeholder="2026-12-20"
+          onChangeText={(date) => setDraft({ ...draft, date })}
+        />
+        <Field
+          compact
+          containerStyle={{ flex: 1 }}
+          label="Giờ bắt đầu (05:00–23:30)"
+          value={draft.startTime}
+          placeholder="19:00"
+          onChangeText={(startTime) => setDraft({ ...draft, startTime })}
+        />
+      </View>
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <Field
+          compact
+          containerStyle={{ flex: 1 }}
+          label="Số phút (10–180)"
+          value={draft.minutes ? String(draft.minutes) : ""}
+          keyboardType="number-pad"
+          maxLength={3}
+          onChangeText={(v) => setDraft({ ...draft, minutes: Number(v) || 0 })}
+        />
+        <View style={{ flex: 1 }}>
+          <Text
+            style={{
+              fontFamily: fonts.medium,
+              fontSize: 13,
+              color: colors.navy,
+              marginBottom: 6,
+            }}
+          >
+            Hoạt động
+          </Text>
+          <SelectField
+            label="Hoạt động"
+            value={draft.activity}
+            options={ACTIVITY_OPTIONS}
+            onChange={(activity) => setDraft({ ...draft, activity })}
+            style={{ minHeight: 46 }}
+          />
+        </View>
+      </View>
       {draft.activity === "practice_level" && (
-        <>
-          <Chips
-            items={PARTS}
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <SelectField
+            label="Part"
             value={draft.part ?? 5}
+            options={PARTS}
             onChange={(part) => setDraft({ ...draft, part })}
+            style={{ flex: 1 }}
           />
-          <Chips
-            items={LEVELS}
+          <SelectField
+            label="Level"
             value={draft.level ?? 1}
+            options={LEVELS}
             onChange={(level) => setDraft({ ...draft, level })}
+            style={{ flex: 1 }}
           />
-        </>
+        </View>
       )}
       <Field
+        compact
+        lines={2}
         label="Ghi chú"
         multiline
         maxLength={500}
@@ -437,41 +500,132 @@ export default function Schedule() {
         color={colors.white}
         style={{ gap: 12, borderWidth: 1, borderColor: colors.line }}
       >
-        <Title small>{plan?.title || "Dành thời gian cho mục tiêu"}</Title>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Title small>{plan?.title || "Dành thời gian cho mục tiêu"}</Title>
+          </View>
+          <ActionMenu
+            accessibilityLabel="Thao tác với kế hoạch"
+            title="Kế hoạch học"
+            items={[
+              {
+                label: exportIcs.isPending
+                  ? "Đang chuẩn bị lịch…"
+                  : "Xuất lịch (.ics)",
+                icon: Download,
+                disabled: exportIcs.isPending,
+                onPress: () => {
+                  setNotice("");
+                  exportIcs.mutate();
+                },
+              },
+              ...(plan && !adjusting
+                ? [
+                    {
+                      label: "Nhờ trợ lý điều chỉnh lịch",
+                      icon: MessageCircle,
+                      onPress: () => setAdjusting(true),
+                    },
+                  ]
+                : []),
+              ...(plan
+                ? [
+                    {
+                      label: "Dừng kế hoạch hiện tại",
+                      icon: StopCircle,
+                      destructive: true,
+                      disabled: archive.isPending,
+                      onPress: () =>
+                        Alert.alert(
+                          "Dừng kế hoạch này?",
+                          "Các buổi đã lên lịch từ hôm nay sẽ được xóa. Buổi đã học vẫn được giữ lại.",
+                          [
+                            { text: "Giữ lại", style: "cancel" },
+                            {
+                              text: "Dừng kế hoạch",
+                              style: "destructive",
+                              onPress: () => archive.mutate(plan.id),
+                            },
+                          ],
+                        ),
+                    },
+                  ]
+                : [
+                    {
+                      label: "Lập kế hoạch cùng trợ lý",
+                      icon: MessageCircle,
+                      onPress: () => router.push("/assistant"),
+                    },
+                  ]),
+            ]}
+          />
+        </View>
         {!!plan?.summary && <Copy muted>{plan.summary}</Copy>}
         <Copy muted>
           {completion
             ? `${completion.done}/${completion.total} buổi đã học trong tuần`
             : "Một nhịp học đều đặn, một bước tiến mỗi ngày."}
         </Copy>
-        <Chips
-          items={[
-            { value: "prev", label: "Tuần trước" },
-            { value: "now", label: "Tuần này" },
-            { value: "next", label: "Tuần sau" },
-          ]}
-          value={week === current ? "now" : ""}
-          onChange={(v) =>
-            setWeek(
-              v === "now" ? current : addDays(week, v === "next" ? 7 : -7),
-            )
-          }
-        />
-        <Copy>
-          {dayLabel(week)} → {dayLabel(addDays(week, 6))}
-        </Copy>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <ActionButton
+            iconOnly
+            icon={ChevronLeft}
+            accessibilityLabel="Tuần trước"
+            onPress={() => setWeek(addDays(week, -7))}
+          />
+          <View style={{ flex: 1, alignItems: "center" }}>
+            <Copy>
+              {dayLabel(week)} → {dayLabel(addDays(week, 6))}
+            </Copy>
+          </View>
+          <ActionButton
+            iconOnly
+            icon={ChevronRight}
+            accessibilityLabel="Tuần sau"
+            onPress={() => setWeek(addDays(week, 7))}
+          />
+        </View>
+        <ActionRow justify="space-between">
+          <ActionButton
+            title="Tuần này"
+            accessibilityLabel="Tuần này"
+            disabled={week === current}
+            onPress={() => setWeek(current)}
+          />
+          <ActionButton
+            variant="primary"
+            icon={editing ? X : Plus}
+            title={
+              editing
+                ? editingId
+                  ? "Đóng sửa buổi học"
+                  : "Đóng thêm buổi học"
+                : "Thêm buổi học"
+            }
+            onPress={() => {
+              save.reset();
+              if (editing && editingId)
+                setDraft((d) => ({ ...d, title: "", note: "" }));
+              setEditingId(null);
+              setEditing(!editing);
+            }}
+          />
+        </ActionRow>
       </Card>
+      {!!notice && <Copy>{notice}</Copy>}
       {q.data?.suggestAdjust && plan && !adjusting && (
         <Card color={colors.softYellow} style={{ gap: 12 }}>
           <Copy>
             Tuần trước bạn hoàn thành dưới 60% buổi học. Nhờ trợ lý gợi ý điều
             chỉnh lịch?
           </Copy>
-          <Button
-            title="Gợi ý điều chỉnh"
-            yellow
-            onPress={() => setAdjusting(true)}
-          />
+          <ActionRow>
+            <ActionButton
+              title="Gợi ý điều chỉnh"
+              variant="primary"
+              onPress={() => setAdjusting(true)}
+            />
+          </ActionRow>
         </Card>
       )}
       {adjusting && (
@@ -482,68 +636,6 @@ export default function Schedule() {
             if (start && start !== week) setWeek(start);
             else void q.refetch();
           }}
-        />
-      )}
-      {!!notice && <Copy>{notice}</Copy>}
-      <Button
-        title={
-          editing
-            ? editingId
-              ? "Đóng sửa buổi học"
-              : "Đóng thêm buổi học"
-            : "Thêm buổi học"
-        }
-        onPress={() => {
-          save.reset();
-          if (editing && editingId)
-            setDraft((d) => ({ ...d, title: "", note: "" }));
-          setEditingId(null);
-          setEditing(!editing);
-        }}
-      />
-      <Button
-        title={exportIcs.isPending ? "Đang chuẩn bị lịch…" : "Xuất lịch (.ics)"}
-        secondary
-        disabled={exportIcs.isPending}
-        onPress={() => {
-          setNotice("");
-          exportIcs.mutate();
-        }}
-      />
-      {plan ? (
-        <>
-          {!adjusting && (
-            <Button
-              title="Nhờ trợ lý điều chỉnh lịch"
-              secondary
-              onPress={() => setAdjusting(true)}
-            />
-          )}
-          <Button
-            title="Dừng kế hoạch hiện tại"
-            secondary
-            disabled={archive.isPending}
-            onPress={() =>
-              Alert.alert(
-                "Dừng kế hoạch này?",
-                "Các buổi đã lên lịch từ hôm nay sẽ được xóa. Buổi đã học vẫn được giữ lại.",
-                [
-                  { text: "Giữ lại", style: "cancel" },
-                  {
-                    text: "Dừng kế hoạch",
-                    style: "destructive",
-                    onPress: () => archive.mutate(plan.id),
-                  },
-                ],
-              )
-            }
-          />
-        </>
-      ) : (
-        <Button
-          title="Lập kế hoạch cùng trợ lý"
-          secondary
-          onPress={() => router.push("/assistant")}
         />
       )}
       {editing && !editingInList && form}

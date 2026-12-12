@@ -3,8 +3,7 @@ import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Detail, LoadState } from "../components/detail";
-import { Segmented, PickRow, Chip } from "../components/sheet-ui";
-import { PrimaryButton, TextButton } from "../components/figma-ui";
+import { ActionButton, ActionRow, SelectField } from "../components/actions";
 import { Copy } from "../components/ui";
 import { useSession } from "../core/session";
 import { getWords, wordKey } from "../services/vocabulary";
@@ -15,6 +14,54 @@ import {
 } from "../services/systemVocabulary";
 import type { StudyMode } from "../features/vocabulary-study";
 import { eligibleForMode, MATCH_MIN_WORDS } from "../features/vocabulary-games";
+const MODES = [
+  {
+    key: "flashcards",
+    title: "Thẻ ghi nhớ",
+    note: "Lật thẻ và tự đánh giá",
+  },
+  {
+    key: "meaning",
+    title: "Chọn nghĩa",
+    note: "Từ tiếng Anh → nghĩa tiếng Việt",
+  },
+  {
+    key: "typing",
+    title: "Nhớ mặt chữ",
+    note: "Nghĩa tiếng Việt → gõ từ",
+  },
+  {
+    key: "listening",
+    title: "Nghe – viết",
+    note: "Nghe phát âm rồi gõ lại từ",
+  },
+  {
+    key: "recall",
+    title: "Chọn từ tiếng Anh",
+    note: "Nghĩa tiếng Việt → chọn từ đúng",
+  },
+  {
+    key: "scramble",
+    title: "Sắp xếp chữ cái",
+    note: "Ghép các chữ cái thành từ",
+  },
+  {
+    key: "fill",
+    title: "Điền khuyết",
+    note: "Điền những chữ còn thiếu",
+  },
+  {
+    key: "cloze",
+    title: "Điền vào câu",
+    note: "Chọn từ cho chỗ trống trong câu ví dụ",
+  },
+  {
+    key: "guess",
+    title: "Đoán từ",
+    note: "Gõ từ, có thể xin thêm gợi ý",
+  },
+] as const;
+
 export default function StudySetup() {
   const { topicId, systemTopicId } = useLocalSearchParams<{
     topicId?: string;
@@ -68,80 +115,36 @@ export default function StudySetup() {
         {system.data?.topicName || topic?.name || "Sổ tay"} · {eligible.length}{" "}
         từ khả dụng
       </Copy>
-      <Segmented
-        options={[
-          { key: "review", label: "Cần ôn" },
-          { key: "all", label: "Tất cả" },
-        ]}
-        value={scope}
-        onChange={setScope}
+      <SelectField
+        label="Cách luyện"
+        value={mode}
+        options={MODES.map((m) => ({ value: m.key, label: m.title }))}
+        onChange={setMode}
       />
-      {(
-        [
-          {
-            key: "flashcards",
-            title: "Thẻ ghi nhớ",
-            note: "Lật thẻ và tự đánh giá",
-          },
-          {
-            key: "meaning",
-            title: "Chọn nghĩa",
-            note: "Từ tiếng Anh → nghĩa tiếng Việt",
-          },
-          {
-            key: "typing",
-            title: "Nhớ mặt chữ",
-            note: "Nghĩa tiếng Việt → gõ từ",
-          },
-          {
-            key: "listening",
-            title: "Nghe – viết",
-            note: "Nghe phát âm rồi gõ lại từ",
-          },
-          {
-            key: "recall",
-            title: "Chọn từ tiếng Anh",
-            note: "Nghĩa tiếng Việt → chọn từ đúng",
-          },
-          {
-            key: "scramble",
-            title: "Sắp xếp chữ cái",
-            note: "Ghép các chữ cái thành từ",
-          },
-          {
-            key: "fill",
-            title: "Điền khuyết",
-            note: "Điền những chữ còn thiếu",
-          },
-          {
-            key: "cloze",
-            title: "Điền vào câu",
-            note: "Chọn từ cho chỗ trống trong câu ví dụ",
-          },
-          {
-            key: "guess",
-            title: "Đoán từ",
-            note: "Gõ từ, có thể xin thêm gợi ý",
-          },
-        ] as const
-      ).map((item) => (
-        <PickRow
-          key={item.key}
-          title={item.title}
-          note={item.note}
-          selected={mode === item.key}
-          onPress={() => setMode(item.key)}
+      <Copy small muted>
+        {MODES.find((m) => m.key === mode)?.note}
+      </Copy>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <SelectField
+          label="Từ cần luyện"
+          value={scope}
+          options={[
+            { value: "review", label: "Cần ôn" },
+            { value: "all", label: "Tất cả" },
+          ]}
+          onChange={setScope}
+          style={{ flex: 1 }}
         />
-      ))}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {["10", "15", "20", "0"].map((n) => (
-          <Chip
-            key={n}
-            label={n === "0" ? "Tất cả" : `${n} từ`}
-            selected={count === n}
-            onPress={() => setCount(n)}
-          />
-        ))}
+        <SelectField
+          label="Số từ"
+          value={count}
+          options={["10", "15", "20", "0"].map((n) => ({
+            value: n,
+            label: n === "0" ? "Tất cả" : `${n} từ`,
+          }))}
+          onChange={setCount}
+          style={{ flex: 1 }}
+        />
       </View>
       {!enough && (
         <Copy muted>
@@ -154,36 +157,39 @@ export default function StudySetup() {
                 : "Chưa có từ phù hợp. Chọn Tất cả hoặc thêm từ vào sổ tay."}
         </Copy>
       )}
-      <PrimaryButton
-        title="Bắt đầu"
-        disabled={!enough}
-        onPress={() =>
-          router.push({
-            pathname:
-              mode === "flashcards" ? "/flashcards" : "/vocabulary-quiz",
-            params: {
-              topicId: topicId || "",
-              systemTopicId: systemTopicId || "",
-              mode,
-              count,
-              reviewOnly: scope === "review" ? "1" : "0",
-            },
-          })
-        }
-      />
-      <TextButton
-        title="Chơi Ghép từ"
-        disabled={matchable < MATCH_MIN_WORDS}
-        onPress={() =>
-          router.push({
-            pathname: "/vocabulary-match",
-            params: {
-              topicId: topicId || "",
-              systemTopicId: systemTopicId || "",
-            },
-          })
-        }
-      />
+      <ActionRow>
+        <ActionButton
+          title="Bắt đầu"
+          variant="primary"
+          disabled={!enough}
+          onPress={() =>
+            router.push({
+              pathname:
+                mode === "flashcards" ? "/flashcards" : "/vocabulary-quiz",
+              params: {
+                topicId: topicId || "",
+                systemTopicId: systemTopicId || "",
+                mode,
+                count,
+                reviewOnly: scope === "review" ? "1" : "0",
+              },
+            })
+          }
+        />
+        <ActionButton
+          title="Chơi Ghép từ"
+          disabled={matchable < MATCH_MIN_WORDS}
+          onPress={() =>
+            router.push({
+              pathname: "/vocabulary-match",
+              params: {
+                topicId: topicId || "",
+                systemTopicId: systemTopicId || "",
+              },
+            })
+          }
+        />
+      </ActionRow>
       {matchable < MATCH_MIN_WORDS && (
         <Copy small muted>
           Ghép từ cần ít nhất 3 từ.

@@ -113,7 +113,8 @@ const view = () =>
 
 it("exports the timetable as an .ics file", async () => {
   await view();
-  await fireEvent.press(await screen.findByText("Xuất lịch (.ics)"));
+  await fireEvent.press(await screen.findByLabelText("Thao tác với kế hoạch"));
+  await fireEvent.press(await screen.findByLabelText("Xuất lịch (.ics)"));
   await waitFor(() =>
     expect(mockExport).toHaveBeenCalledWith(
       "/schedule/export.ics",
@@ -125,7 +126,10 @@ it("exports the timetable as an .ics file", async () => {
 
 it("skips a session by its string id", async () => {
   await view();
-  await fireEvent.press(await screen.findByText("Bỏ qua buổi này"));
+  await fireEvent.press(
+    await screen.findByLabelText("Thao tác khác cho Luyện Part 5"),
+  );
+  await fireEvent.press(await screen.findByLabelText("Bỏ qua buổi này"));
   await waitFor(() =>
     expect(mockApi).toHaveBeenCalledWith(
       "/schedule/sessions/8d1f-uuid",
@@ -161,22 +165,27 @@ it("shows the adjust banner and applies only the kept changes", async () => {
   });
 });
 
-it("highlights 'Tuần này' only while the current week is shown", async () => {
+it("disables 'Tuần này' only while the current week is shown", async () => {
   await view();
   const now = await screen.findByRole("button", { name: "Tuần này" });
-  expect(now.props.accessibilityState).toMatchObject({ selected: true });
+  expect(now.props.accessibilityState).toMatchObject({ disabled: true });
   await fireEvent.press(screen.getByRole("button", { name: "Tuần sau" }));
   expect(
     screen.getByRole("button", { name: "Tuần này" }).props.accessibilityState,
-  ).toMatchObject({ selected: false });
+  ).toMatchObject({ disabled: false });
+  await fireEvent.press(screen.getByRole("button", { name: "Tuần này" }));
   expect(
-    screen.getByRole("button", { name: "Tuần sau" }).props.accessibilityState,
-  ).toMatchObject({ selected: false });
+    screen.getByRole("button", { name: "Tuần này" }).props.accessibilityState,
+  ).toMatchObject({ disabled: true });
 });
 
 it("edits a session with PATCH and jumps to the new week when the date moves", async () => {
   await view();
-  await fireEvent.press(await screen.findByText("Sửa buổi học"));
+  await fireEvent.press(
+    await screen.findByLabelText("Thao tác khác cho Luyện Part 5"),
+  );
+  await fireEvent.press(await screen.findByLabelText("Sửa buổi học"));
+  await screen.findByText("Lưu thay đổi");
   expect(screen.getByDisplayValue("Luyện Part 5")).toBeTruthy();
   await fireEvent.changeText(
     screen.getByLabelText("Ngày (năm-tháng-ngày)"),
@@ -221,7 +230,11 @@ it("keeps the edit form open and shows the server message on a rejected edit", a
     return { ok: true };
   });
   await view();
-  await fireEvent.press(await screen.findByText("Sửa buổi học"));
+  await fireEvent.press(
+    await screen.findByLabelText("Thao tác khác cho Luyện Part 5"),
+  );
+  await fireEvent.press(await screen.findByLabelText("Sửa buổi học"));
+  await screen.findByText("Lưu thay đổi");
   await fireEvent.press(screen.getByText("Lưu thay đổi"));
   expect(await screen.findByText("Giờ học không hợp lệ.")).toBeTruthy();
   expect(screen.getByText("Lưu thay đổi")).toBeTruthy();

@@ -186,7 +186,10 @@ export function defaultSourceCategory(
 /** Runner parameters (strings, for router params) to open a topic / subtopic. */
 export function topicParams(
   topic: Pick<GrammarTopic, "id" | "book_question_count">,
-  options: { subtopicId?: string; sourceCategory?: "book" | "supplementary" } = {},
+  options: {
+    subtopicId?: string;
+    sourceCategory?: "book" | "supplementary";
+  } = {},
 ): Record<string, string> {
   const out: Record<string, string> = {
     mode: "topic",

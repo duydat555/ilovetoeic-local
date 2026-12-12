@@ -8,7 +8,8 @@ import {
 } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-const mockApi = jest.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
+const mockApi =
+  jest.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
 jest.mock("../src/core/api", () => ({
   api: (path: string, init?: RequestInit) => mockApi(path, init),
   errorMessage: (e: Error) => e.message,
@@ -63,7 +64,9 @@ it("marks the correct option after revealing and encodes the card id", async () 
   });
   await render(
     <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
     >
       <AiFlashcards />
     </QueryClientProvider>,
@@ -74,7 +77,8 @@ it("marks the correct option after revealing and encodes the card id", async () 
   expect(screen.getByText("Đáp án đúng")).toBeTruthy();
   const isSelected = (text: string) => {
     for (let n = screen.getByText(text).parent; n; n = n.parent)
-      if (n.props?.accessibilityState) return !!n.props.accessibilityState.selected;
+      if (n.props?.accessibilityState)
+        return !!n.props.accessibilityState.selected;
     return false;
   };
   expect(isSelected("on")).toBe(true);

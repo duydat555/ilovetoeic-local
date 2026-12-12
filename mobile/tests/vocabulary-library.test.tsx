@@ -9,7 +9,8 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { router } from "expo-router";
 
-const mockApi = jest.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
+const mockApi =
+  jest.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
 let mockParams: Record<string, string> = {};
 jest.mock("../src/core/api", () => ({
   api: (path: string, init?: RequestInit) => mockApi(path, init),
@@ -113,7 +114,10 @@ it("opens the library on the category from the link", async () => {
       undefined,
     ),
   );
-  await fireEvent.press(screen.getByRole("button", { name: "TOEIC" }));
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Nhóm bộ từ: IELTS" }),
+  );
+  await fireEvent.press(await screen.findByRole("button", { name: "TOEIC" }));
   await waitFor(() =>
     expect(mockApi).toHaveBeenCalledWith(
       "/vocabulary/sets?category=toeic",

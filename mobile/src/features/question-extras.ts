@@ -98,7 +98,8 @@ export function parseQuestionEvidence(
 export function splitCitationTranslation(text: string) {
   const trimmed = text.trim();
   const match = trimmed.match(/^([\s\S]*["”])\s*\(([\s\S]+)\)\s*[.!?]?$/);
-  if (!match) return { quote: trimmed } as { quote: string; translation?: string };
+  if (!match)
+    return { quote: trimmed } as { quote: string; translation?: string };
   return { quote: match[1].trim(), translation: match[2].trim() } as {
     quote: string;
     translation?: string;
@@ -237,6 +238,4 @@ export function parseKeyVocabulary(tuVung?: string | null): KeyWord[] {
 
 /** The English headword to look up: drops a trailing "(v)" style marker. */
 export const lookupWord = (word: string) =>
-  word
-    .replace(/\s*\((?:v|n|adj|adv|phr|prep|conj|pron|num)\)\s*$/i, "")
-    .trim();
+  word.replace(/\s*\((?:v|n|adj|adv|phr|prep|conj|pron|num)\)\s*$/i, "").trim();

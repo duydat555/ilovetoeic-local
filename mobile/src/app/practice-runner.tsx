@@ -1,5 +1,11 @@
 import { parseParts } from "../features/test-scope";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Alert,
   AppState,
@@ -82,7 +88,9 @@ function QuestionEvidence({
     [explanation],
   );
   if (!evidence) return null;
-  return <EvidencePanel evidence={evidence} title={`Giải thích câu ${number}`} />;
+  return (
+    <EvidencePanel evidence={evidence} title={`Giải thích câu ${number}`} />
+  );
 }
 const IDLE_FLUSH_MS = 12_000;
 const newAttemptId = () =>
@@ -357,8 +365,7 @@ function RunnerBody({
   useEffect(
     () => () => {
       void queue.flush();
-      if (!latest.current.finished || syncRef.current === "error")
-        saveDraft();
+      if (!latest.current.finished || syncRef.current === "error") saveDraft();
     },
     [queue, saveDraft],
   );
@@ -581,8 +588,8 @@ function RunnerBody({
       )}
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
         <Copy>
-          {firstNo === lastNo ? `Câu ${firstNo}` : `Câu ${firstNo}–${lastNo}`}{" "}
-          / {items.length}
+          {firstNo === lastNo ? `Câu ${firstNo}` : `Câu ${firstNo}–${lastNo}`} /{" "}
+          {items.length}
         </Copy>
         <Copy muted>Part {group.part}</Copy>
       </View>
@@ -729,9 +736,7 @@ function RunnerBody({
                     {label === choice.text ? (
                       <HtmlContent html={label} lookup={false} />
                     ) : (
-                      <Text style={htmlSmall}>
-                        {label}
-                      </Text>
+                      <Text style={htmlSmall}>{label}</Text>
                     )}
                   </View>
                   {groupChecked && choice.id === question.correct_answer && (

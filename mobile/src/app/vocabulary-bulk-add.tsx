@@ -4,7 +4,7 @@ import { uuid } from "expo";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Detail, Field, LoadState } from "../components/detail";
-import { Chip } from "../components/sheet-ui";
+import { ActionButton, ActionRow, SelectField } from "../components/actions";
 import { PrimaryButton, TextButton } from "../components/figma-ui";
 import { Card, Copy, Title } from "../components/ui";
 import { useSession } from "../core/session";
@@ -216,6 +216,8 @@ export function BulkAddForm({
   const content = (
     <>
       <Field
+        compact
+        lines={5}
         label="Danh sách từ"
         value={text}
         onChangeText={setText}
@@ -230,23 +232,20 @@ export function BulkAddForm({
         {parsed.lines.length} dòng hợp lệ
         {parsed.truncated ? `. Chỉ ${BULK_MAX_LINES} dòng đầu được dùng.` : "."}
       </Copy>
-      <Copy small muted>
-        Lưu vào chủ đề
-      </Copy>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        <Chip
-          label={DEFAULT_TOPIC.name}
-          selected={topicId === DEFAULT_TOPIC.id}
-          onPress={() => setTopicId(DEFAULT_TOPIC.id)}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Copy small muted>
+          Lưu vào chủ đề
+        </Copy>
+        <SelectField
+          label="Chủ đề"
+          value={topicId}
+          options={[
+            { value: DEFAULT_TOPIC.id, label: DEFAULT_TOPIC.name },
+            ...topics.map((t) => ({ value: t.id, label: t.name })),
+          ]}
+          onChange={setTopicId}
+          style={{ flex: 1 }}
         />
-        {topics.map((t) => (
-          <Chip
-            key={t.id}
-            label={t.name}
-            selected={topicId === t.id}
-            onPress={() => setTopicId(t.id)}
-          />
-        ))}
       </View>
       {!drafts || (savedCount !== null && !saveError) ? (
         <PrimaryButton
@@ -333,12 +332,15 @@ function DraftRow({
           autoCorrect={false}
         />
         {!!draft.note && <Copy small>{draft.note}</Copy>}
-        <TextButton
-          title="Dịch lại"
-          disabled={!draft.text.trim()}
-          onPress={onRetry}
-        />
-        <TextButton title="Bỏ dòng này" onPress={onRemove} />
+        <ActionRow>
+          <ActionButton
+            title="Dịch lại"
+            variant="primary"
+            disabled={!draft.text.trim()}
+            onPress={onRetry}
+          />
+          <ActionButton title="Bỏ dòng này" onPress={onRemove} />
+        </ActionRow>
       </Card>
     );
   const word = draft.word;
@@ -357,12 +359,16 @@ function DraftRow({
         </Copy>
       )}
       {draft.status === "ok" ? (
-        <TextButton
-          title={draft.include ? "Bỏ chọn từ này" : "Chọn lại từ này"}
-          onPress={onToggle}
-        />
+        <ActionRow>
+          <ActionButton
+            title={draft.include ? "Bỏ chọn từ này" : "Chọn lại từ này"}
+            onPress={onToggle}
+          />
+        </ActionRow>
       ) : (
-        <TextButton title="Bỏ dòng này" onPress={onRemove} />
+        <ActionRow>
+          <ActionButton title="Bỏ dòng này" onPress={onRemove} />
+        </ActionRow>
       )}
     </Card>
   );

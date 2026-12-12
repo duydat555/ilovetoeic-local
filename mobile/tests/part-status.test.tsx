@@ -64,9 +64,11 @@ const mount = async () => {
 it("deletes this Part and Level after confirmation and refreshes progress", async () => {
   const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
   const { invalidate } = await mount();
+  await fireEvent.press(await screen.findByLabelText("Thao tác khác"));
   await fireEvent.press(
-    await screen.findByText("Xóa lịch sử Part và Level này"),
+    await screen.findByLabelText("Xóa lịch sử Part và Level này"),
   );
+  await waitFor(() => expect(alert).toHaveBeenCalled());
   const buttons = alert.mock.calls[0][2]!;
   expect(mockApi.mock.calls.some(([, i]) => i?.method === "DELETE")).toBe(
     false,
@@ -81,7 +83,14 @@ it("deletes this Part and Level after confirmation and refreshes progress", asyn
     const keys = invalidate.mock.calls.map(
       ([f]) => (f as { queryKey: string[] }).queryKey[0],
     );
-    for (const key of ["attempts", "level-stats", "wrong", "wrong-level", "summary", "level"])
+    for (const key of [
+      "attempts",
+      "level-stats",
+      "wrong",
+      "wrong-level",
+      "summary",
+      "level",
+    ])
       expect(keys).toContain(key);
   });
 });

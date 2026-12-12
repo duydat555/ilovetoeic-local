@@ -248,10 +248,13 @@ export function Segmented<T extends string>({
   options,
   value,
   onChange,
+  compact = false,
 }: {
   options: { key: T; label: string }[];
   value: T;
   onChange: (key: T) => void;
+  /** 44pt tall (instead of 52) with 14pt labels, for dense screens. */
+  compact?: boolean;
 }) {
   return (
     <View
@@ -261,7 +264,7 @@ export function Segmented<T extends string>({
         padding: 4,
         borderRadius: 22,
         backgroundColor: tint.card,
-        height: 52,
+        height: compact ? 44 : 52,
       }}
     >
       {options.map((o) => (
@@ -281,7 +284,7 @@ export function Segmented<T extends string>({
           <Text
             style={{
               fontFamily: fonts.medium,
-              fontSize: 15,
+              fontSize: compact ? 14 : 15,
               color: o.key === value ? colors.navy : colors.textSecondary,
             }}
           >

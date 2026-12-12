@@ -1,10 +1,16 @@
 import React, { useState, useRef } from "react";
-import { FlatList, View, Text, TextInput } from "react-native";
+import { FlatList, View, Text } from "react-native";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { TabScreen, Banner, Block, HScroll } from "../../components/dash";
-import { Chip, Segmented } from "../../components/sheet-ui";
-import { PrimaryButton, TextButton } from "../../components/figma-ui";
+import { TabScreen, Banner, Block } from "../../components/dash";
+import { Segmented } from "../../components/sheet-ui";
+import {
+  ActionButton,
+  ActionRow,
+  SearchBox,
+  SelectField,
+} from "../../components/actions";
+import { PrimaryButton } from "../../components/figma-ui";
 import {
   Card,
   Copy,
@@ -117,6 +123,7 @@ export default function Tests() {
               />
               <Block>
                 <Segmented
+                  compact
                   options={[
                     {
                       key: "library",
@@ -130,61 +137,48 @@ export default function Tests() {
                   value={tab}
                   onChange={setTab}
                 />
-                <TextInput
-                  accessibilityLabel="Tìm đề thi"
-                  placeholder="Tìm tên đề hoặc năm…"
-                  value={search}
-                  onChangeText={setSearch}
-                  style={{
-                    backgroundColor: "#F4F6FA",
-                    borderRadius: 14,
-                    minHeight: 48,
-                    paddingHorizontal: 16,
-                    fontFamily: fonts.regular,
-                    fontSize: 15,
-                    color: colors.navy,
-                  }}
-                />
-                {tab === "history" && user && attempts.length > 0 && (
-                  <>
-                    <Copy muted>
-                      {stats.best
-                        ? `Cao nhất ${stats.best}/990 · Trung bình ${stats.average} · Chính xác ${stats.accuracy}%`
-                        : `Chưa có đề đầy đủ · Chính xác trung bình ${stats.accuracy}%`}
-                    </Copy>
-                    <HScroll>
-                      {(
-                        [
-                          ["all", "Mọi chế độ"],
-                          ["exam", "Thi thử"],
-                          ["practice", "Luyện tập"],
-                        ] as const
-                      ).map(([key, label]) => (
-                        <Chip
-                          key={key}
-                          label={label}
-                          selected={mode === key}
-                          onPress={() => setMode(key)}
-                        />
-                      ))}
-                    </HScroll>
-                  </>
-                )}
-                <HScroll>
-                  <Chip
-                    label="Tất cả"
-                    selected={year === "all"}
-                    onPress={() => setYear("all")}
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <SearchBox
+                    style={{ flex: 1 }}
+                    accessibilityLabel="Tìm đề thi"
+                    placeholder="Tìm tên đề hoặc năm…"
+                    value={search}
+                    onChangeText={setSearch}
                   />
-                  {years.map((y) => (
-                    <Chip
-                      key={y}
-                      label={String(y)}
-                      selected={year === String(y)}
-                      onPress={() => setYear(String(y))}
+                  <SelectField
+                    label="Năm"
+                    value={year}
+                    options={[
+                      { value: "all", label: "Mọi năm" },
+                      ...years.map((y) => ({
+                        value: String(y),
+                        label: String(y),
+                      })),
+                    ]}
+                    onChange={setYear}
+                  />
+                </View>
+                {tab === "history" && user && attempts.length > 0 && (
+                  <ActionRow justify="space-between">
+                    <View style={{ flex: 1, minWidth: 180 }}>
+                      <Copy muted>
+                        {stats.best
+                          ? `Cao nhất ${stats.best}/990 · Trung bình ${stats.average} · Chính xác ${stats.accuracy}%`
+                          : `Chưa có đề đầy đủ · Chính xác trung bình ${stats.accuracy}%`}
+                      </Copy>
+                    </View>
+                    <SelectField
+                      label="Chế độ"
+                      value={mode}
+                      options={[
+                        { value: "all", label: "Mọi chế độ" },
+                        { value: "exam", label: "Thi thử" },
+                        { value: "practice", label: "Luyện tập" },
+                      ]}
+                      onChange={setMode}
                     />
-                  ))}
-                </HScroll>
+                  </ActionRow>
+                )}
               </Block>
             </View>
           }
@@ -257,20 +251,17 @@ export default function Tests() {
                           : `${attempts.filter((a) => a.testId === item.test!.id).length} lượt đã làm`
                       : "Chưa đăng nhập"}
                   </Copy>
-                  <View style={{ flexDirection: "row", gap: 12 }}>
-                    <View style={{ flex: 1 }}>
-                      <PrimaryButton
-                        title="Thi thử"
-                        onPress={() => setup(item.test!, "exam")}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <TextButton
-                        title="Luyện tập"
-                        onPress={() => setup(item.test!, "practice")}
-                      />
-                    </View>
-                  </View>
+                  <ActionRow>
+                    <ActionButton
+                      title="Thi thử"
+                      variant="primary"
+                      onPress={() => setup(item.test!, "exam")}
+                    />
+                    <ActionButton
+                      title="Luyện tập"
+                      onPress={() => setup(item.test!, "practice")}
+                    />
+                  </ActionRow>
                 </View>
               ) : item.attempt ? (
                 <AttemptCard attempt={item.attempt} />
@@ -320,7 +311,7 @@ function AttemptCard({ attempt }: { attempt: StudyAttempt }) {
           <Copy>Xem lại bài →</Copy>
         </View>
         {attempt.testId && (
-          <TextButton
+          <ActionButton
             title="Thi lại"
             onPress={() =>
               router.push({

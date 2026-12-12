@@ -1,7 +1,8 @@
 import { expect, it, jest } from "@jest/globals";
 import type { SavedWord } from "../src/services/vocabulary";
 
-const mockApi = jest.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
+const mockApi =
+  jest.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
 jest.mock("../src/core/api", () => ({
   api: (path: string, init?: RequestInit) => mockApi(path, init),
 }));
@@ -47,18 +48,17 @@ it("includes words moved into a topic through topic overrides", async () => {
         },
   );
   const [topic] = await getTopics();
-  expect(mockApi).toHaveBeenCalledWith("/vocabulary/topic-overrides", undefined);
+  expect(mockApi).toHaveBeenCalledWith(
+    "/vocabulary/topic-overrides",
+    undefined,
+  );
   const words = [
     word("w1", "budget"),
     word("w2", "invoice"),
     word("w3", "agenda"),
     word("w4", "memo", "custom-office"),
   ];
-  expect(topicWords(topic, words).map((w) => w.id)).toEqual([
-    "w1",
-    "w2",
-    "w4",
-  ]);
+  expect(topicWords(topic, words).map((w) => w.id)).toEqual(["w1", "w2", "w4"]);
   // Override keys are read-only: they are not sent back with the topic.
   mockApi.mockResolvedValueOnce({ success: true });
   await saveTopic(topic);

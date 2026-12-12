@@ -83,7 +83,8 @@ it("translates each line, keeps a failed line editable, skips duplicates and sav
     screen.getByLabelText("Danh sách từ"),
     "invoice\nBudget\noops",
   );
-  await fireEvent.press(screen.getByRole("button", { name: "Công sở" }));
+  await fireEvent.press(screen.getByRole("button", { name: /^Chủ đề: / }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Công sở" }));
   await fireEvent.press(screen.getByRole("button", { name: "Dịch các từ" }));
   expect(await screen.findByText("Mất kết nối")).toBeTruthy();
   expect(screen.getByText(/đã có trong sổ tay/)).toBeTruthy();

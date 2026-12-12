@@ -5,6 +5,7 @@ import { uuid } from "expo";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Detail, LoadState, Field, Chips } from "../components/detail";
 import { Segmented } from "../components/sheet-ui";
+import { ActionButton } from "../components/actions";
 import { Copy, Button } from "../components/ui";
 import { ToggleRow } from "../components/toggle";
 import { colors, fonts } from "../core/theme";
@@ -209,6 +210,7 @@ export function WordForm({
           </Copy>
         )}
         <Segmented
+          compact
           options={[
             { key: "US", label: "Giọng Mỹ" },
             { key: "UK", label: "Giọng Anh" },
@@ -311,33 +313,37 @@ export function WordForm({
       {(save.error || remove.error) && (
         <Copy>{errorMessage(save.error || remove.error)}</Copy>
       )}
-      <Button
-        title="Lưu từ vựng"
-        disabled={
-          save.isPending ||
-          !value.word.trim() ||
-          !value.meaningVi.trim() ||
-          (isNew && !!user && notebook.isPending)
-        }
-        onPress={() => save.mutate()}
-      />
-      {!isNew && (
-        <Button
-          title="Xóa khỏi sổ tay"
-          secondary
-          disabled={remove.isPending}
-          onPress={() =>
-            Alert.alert("Xóa từ vựng?", value.word, [
-              { text: "Giữ lại", style: "cancel" },
-              {
-                text: "Xóa từ",
-                style: "destructive",
-                onPress: () => remove.mutate(),
-              },
-            ])
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <ActionButton
+          title="Lưu từ vựng"
+          variant="primary"
+          style={{ flex: 1 }}
+          disabled={
+            save.isPending ||
+            !value.word.trim() ||
+            !value.meaningVi.trim() ||
+            (isNew && !!user && notebook.isPending)
           }
+          onPress={() => save.mutate()}
         />
-      )}
+        {!isNew && (
+          <ActionButton
+            title="Xóa khỏi sổ tay"
+            variant="danger"
+            disabled={remove.isPending}
+            onPress={() =>
+              Alert.alert("Xóa từ vựng?", value.word, [
+                { text: "Giữ lại", style: "cancel" },
+                {
+                  text: "Xóa từ",
+                  style: "destructive",
+                  onPress: () => remove.mutate(),
+                },
+              ])
+            }
+          />
+        )}
+      </View>
     </View>
   );
 }

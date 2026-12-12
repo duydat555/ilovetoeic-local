@@ -5,7 +5,8 @@ import { uuid } from "expo";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Volume2 } from "lucide-react-native";
 import { Detail, Field, json } from "../components/detail";
-import { Copy, Title, Card, Button } from "../components/ui";
+import { ActionButton } from "../components/actions";
+import { Copy, Title, Card } from "../components/ui";
 import { Chip, Segmented } from "../components/sheet-ui";
 import { PressableScale as Pressable } from "../components/motion";
 import { api, errorMessage } from "../core/api";
@@ -113,18 +114,31 @@ export default function Dictionary() {
     : "";
   return (
     <Detail title="Từ điển ngữ cảnh">
-      <Field
-        label="Từ hoặc cụm từ"
-        value={text}
-        onChangeText={setText}
-        maxLength={100}
-        autoCapitalize="none"
-        autoCorrect={false}
-        returnKeyType="search"
-        onSubmitEditing={() => lookup(text)}
-      />
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
+        <Field
+          compact
+          containerStyle={{ flex: 1 }}
+          label="Từ hoặc cụm từ"
+          value={text}
+          onChangeText={setText}
+          maxLength={100}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          onSubmitEditing={() => lookup(text)}
+        />
+        <ActionButton
+          title={translate.isPending ? "Đang tra từ…" : "Tra nghĩa"}
+          variant="primary"
+          style={{ minHeight: 46 }}
+          disabled={translate.isPending || !text.trim()}
+          onPress={() => lookup(text)}
+        />
+      </View>
       {!candidates.length && (
         <Field
+          compact
+          lines={2}
           label="Ngữ cảnh (tùy chọn)"
           value={context}
           onChangeText={setContext}
@@ -160,11 +174,6 @@ export default function Dictionary() {
       {translate.error && (
         <Copy>{lookupError(translate.error, errorMessage)}</Copy>
       )}
-      <Button
-        title={translate.isPending ? "Đang tra từ…" : "Tra nghĩa"}
-        disabled={translate.isPending || !text.trim()}
-        onPress={() => lookup(text)}
-      />
       {word && (
         <Card style={{ gap: 14 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -199,6 +208,7 @@ export default function Dictionary() {
           </View>
           {!blocked && (
             <Segmented
+              compact
               options={[
                 { key: "US", label: "Giọng Mỹ" },
                 { key: "UK", label: "Giọng Anh" },
@@ -230,9 +240,8 @@ export default function Dictionary() {
                       ? "Từ này đã có trong sổ tay. Nội dung mới đã được cập nhật, tiến độ và ghi chú của bạn vẫn giữ nguyên."
                       : "Đã lưu vào sổ tay."}
                   </Copy>
-                  <Button
+                  <ActionButton
                     title="Mở trong sổ tay"
-                    secondary
                     onPress={() =>
                       router.push({
                         pathname: "/word",
@@ -244,16 +253,16 @@ export default function Dictionary() {
               ) : user ? (
                 <>
                   {save.error && <Copy>{errorMessage(save.error)}</Copy>}
-                  <Button
+                  <ActionButton
                     title={save.isPending ? "Đang lưu…" : "Lưu vào sổ tay"}
+                    variant="primary"
                     disabled={save.isPending || !word.translatedText.trim()}
                     onPress={() => save.mutate(word)}
                   />
                 </>
               ) : (
-                <Button
+                <ActionButton
                   title="Đăng nhập để lưu từ"
-                  secondary
                   onPress={() => router.push("/login")}
                 />
               )}

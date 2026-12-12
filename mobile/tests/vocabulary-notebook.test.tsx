@@ -76,9 +76,14 @@ const open = async () => {
       <Notebook />
     </QueryClientProvider>,
   );
+  // "Chọn nhiều từ" lives in the "Thao tác khác" menu.
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Thao tác khác" }),
+  );
   await fireEvent.press(
     await screen.findByRole("button", { name: "Chọn nhiều từ" }),
   );
+  await screen.findByRole("button", { name: "Thoát chế độ chọn" });
 };
 beforeEach(() => {
   mockDelete.mockReset();
@@ -110,8 +115,11 @@ it("asks before deleting the selected words", async () => {
   );
   // Selection mode ends after a successful delete.
   expect(
-    await screen.findByRole("button", { name: "Chọn nhiều từ" }),
+    await screen.findByRole("button", { name: "Thao tác khác" }),
   ).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Thoát chế độ chọn" }),
+  ).toBeNull();
 });
 
 it("keeps the selection when deleting fails", async () => {

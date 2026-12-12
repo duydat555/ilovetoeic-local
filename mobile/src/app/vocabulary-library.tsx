@@ -2,9 +2,15 @@ import React, { useEffect, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Alert, View } from "react-native";
-import { Detail, LoadState, Field, Row } from "../components/detail";
-import { Chip, Segmented } from "../components/sheet-ui";
-import { Button, Card, Copy, Title } from "../components/ui";
+import { Detail, LoadState, Row } from "../components/detail";
+import { Volume2 } from "lucide-react-native";
+import {
+  ActionButton,
+  ActionRow,
+  SearchBox,
+  SelectField,
+} from "../components/actions";
+import { Card, Copy, Title } from "../components/ui";
 import { systemVocabularyService as service } from "../services/systemVocabulary";
 import {
   SPEECH_ERROR,
@@ -62,34 +68,53 @@ export default function VocabularyLibrary() {
     <Detail
       title={words.data?.topicName || set.data?.name || "Thư viện từ vựng"}
     >
-      <Field
-        label="Tìm kiếm"
-        value={search}
-        onChangeText={setSearch}
-        placeholder="Tìm từ hoặc chủ đề…"
-        autoCapitalize="none"
-      />
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+        <SearchBox
+          accessibilityLabel="Tìm kiếm"
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Tìm từ hoặc chủ đề…"
+          style={{ flex: 1 }}
+        />
+        {!topicId && !setId && (
+          <SelectField
+            label="Nhóm bộ từ"
+            value={category}
+            options={service.categories.map((c) => ({
+              value: c.key as string,
+              label: c.label,
+            }))}
+            onChange={setCategory}
+            style={{ minWidth: 110 }}
+          />
+        )}
+      </View>
       {topicId ? (
         <LoadState query={words} empty={!words.data?.words.length}>
-          <Button
-            title={user ? "Học chủ đề này" : "Đăng nhập để học chủ đề này"}
-            onPress={() =>
-              user
-                ? router.push({
-                    pathname: "/vocabulary-study",
-                    params: { systemTopicId: topicId },
-                  })
-                : router.push("/login")
-            }
-          />
-          <Segmented
-            options={[
-              { key: "US", label: "Giọng Mỹ" },
-              { key: "UK", label: "Giọng Anh" },
-            ]}
-            value={accent}
-            onChange={setAccent}
-          />
+          <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+            <ActionButton
+              title={user ? "Học chủ đề này" : "Đăng nhập để học chủ đề này"}
+              variant="primary"
+              style={{ flex: 1 }}
+              onPress={() =>
+                user
+                  ? router.push({
+                      pathname: "/vocabulary-study",
+                      params: { systemTopicId: topicId },
+                    })
+                  : router.push("/login")
+              }
+            />
+            <SelectField
+              label="Giọng đọc"
+              value={accent}
+              options={[
+                { value: "US", label: "Giọng Mỹ" },
+                { value: "UK", label: "Giọng Anh" },
+              ]}
+              onChange={setAccent}
+            />
+          </View>
           {words.data?.words
             .filter((w) =>
               `${w.word} ${w.meaningVi}`.toLocaleLowerCase("vi").includes(term),
@@ -102,22 +127,25 @@ export default function VocabularyLibrary() {
                 )}
                 <Copy>{w.meaningVi}</Copy>
                 {!!w.exampleEn && <Copy muted>{w.exampleEn}</Copy>}
-                <Button
-                  title="Nghe phát âm"
-                  secondary
-                  onPress={() =>
-                    playPronunciation(w, accent, () =>
-                      Alert.alert(SPEECH_ERROR.title, SPEECH_ERROR.message),
-                    )
-                  }
-                />
-                {user ? (
-                  <Button
-                    title={w.bookmarked ? "Bỏ lưu từ" : "Lưu vào sổ tay"}
-                    disabled={bookmark.isPending}
-                    onPress={() => bookmark.mutate(w.id)}
+                <ActionRow>
+                  <ActionButton
+                    title="Nghe phát âm"
+                    icon={Volume2}
+                    onPress={() =>
+                      playPronunciation(w, accent, () =>
+                        Alert.alert(SPEECH_ERROR.title, SPEECH_ERROR.message),
+                      )
+                    }
                   />
-                ) : null}
+                  {user ? (
+                    <ActionButton
+                      title={w.bookmarked ? "Bỏ lưu từ" : "Lưu vào sổ tay"}
+                      variant="primary"
+                      disabled={bookmark.isPending}
+                      onPress={() => bookmark.mutate(w.id)}
+                    />
+                  ) : null}
+                </ActionRow>
               </Card>
             ))}
         </LoadState>
@@ -141,16 +169,6 @@ export default function VocabularyLibrary() {
         </LoadState>
       ) : (
         <>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {service.categories.map((c) => (
-              <Chip
-                key={c.key}
-                label={c.label}
-                selected={category === c.key}
-                onPress={() => setCategory(c.key)}
-              />
-            ))}
-          </View>
           <LoadState
             query={sets}
             empty={!sets.data?.length}

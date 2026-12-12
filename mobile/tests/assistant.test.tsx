@@ -101,6 +101,19 @@ beforeEach(() => {
 });
 
 describe("assistant chat", () => {
+  it("sends a suggested question straight away", async () => {
+    mockStream.mockResolvedValue(undefined);
+    await view();
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Mẹo làm Part 5 nhanh hơn" }),
+    );
+    await waitFor(() =>
+      expect(mockStream).toHaveBeenCalledWith(
+        expect.objectContaining({ message: "Mẹo làm Part 5 nhanh hơn" }),
+      ),
+    );
+  });
+
   it("shows the Vietnamese 429 message, restores the draft and drops the empty bubble", async () => {
     mockStream.mockRejectedValue(new ChatHttpError("", 429));
     await view();
@@ -108,7 +121,7 @@ describe("assistant chat", () => {
       screen.getByLabelText("Lời nhắn của bạn"),
       "Giải thích thì hiện tại",
     );
-    await fireEvent.press(screen.getByText("Gửi lời nhắn"));
+    await fireEvent.press(screen.getByRole("button", { name: "Gửi lời nhắn" }));
     expect(
       await screen.findByText(
         "Bạn đang có một câu trả lời đang chạy, hãy đợi một chút.",
@@ -143,7 +156,7 @@ describe("assistant chat", () => {
       screen.getByLabelText("Lời nhắn của bạn"),
       "Lập lịch giúp mình",
     );
-    await fireEvent.press(screen.getByText("Gửi lời nhắn"));
+    await fireEvent.press(screen.getByRole("button", { name: "Gửi lời nhắn" }));
     expect(await screen.findByText("Kế hoạch 700")).toBeTruthy();
     expect(screen.getByText("• Đã bỏ một buổi vì trùng giờ.")).toBeTruthy();
     expect(

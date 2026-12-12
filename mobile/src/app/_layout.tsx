@@ -15,6 +15,7 @@ import { AnimatedSplash } from "../components/animated-splash";
 import { setupAppFocus } from "../core/app-focus";
 import { StudyHeartbeat } from "../core/study-heartbeat";
 import { StudentGates } from "../core/student-gates";
+import { AssistantBubble } from "../components/assistant-bubble";
 import { errorMessage } from "../core/api";
 
 const client = new QueryClient({
@@ -95,6 +96,7 @@ export default function RootLayout() {
               ["study-today", [0.42]],
               ["daily-goal", [0.7]],
               ["set-goal", [0.85, 1]],
+              ["assistant", [0.85, 1]],
             ] as const
           ).map(([name, detents]) => (
             <Stack.Screen
@@ -212,6 +214,7 @@ export default function RootLayout() {
             }}
           />
         </Stack>
+        <AssistantBubble />
         <SessionRetryNotice />
       </SessionProvider>
     </QueryClientProvider>

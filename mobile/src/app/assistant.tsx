@@ -1,11 +1,29 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, View } from "react-native";
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { router } from "expo-router";
-import { Check, Square, X } from "lucide-react-native";
+import {
+  ArrowUp,
+  AudioLines,
+  Check,
+  History,
+  MessageCirclePlus,
+  Pencil,
+  Square,
+  Trash2,
+  X,
+} from "lucide-react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SpeechInput } from "../components/speech-input";
-import { Detail, LoadState, Field } from "../components/detail";
-import { Card, Copy, Title, Button } from "../components/ui";
+import { LoadState, Field } from "../components/detail";
+import { BoneyardSkeleton, Card, Copy, Title, Button } from "../components/ui";
 import { PressableScale as Pressable } from "../components/motion";
 import {
   assistantService as service,
@@ -18,7 +36,8 @@ import {
 import { activityLabel } from "../services/schedule";
 import { useSession } from "../core/session";
 import { errorMessage } from "../core/api";
-import { colors } from "../core/theme";
+import { useFeatureFlags } from "../core/features";
+import { colors, fonts } from "../core/theme";
 
 type PlanState = "open" | "saved" | "dismissed";
 interface ChatMessage {
@@ -183,6 +202,40 @@ function PlanCard({ plan }: { plan: AssistantPlan }) {
   );
 }
 
+function IconButton({
+  icon: Icon,
+  label,
+  onPress,
+  disabled = false,
+  active = false,
+}: {
+  icon: typeof X;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  active?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: active ? colors.navy : "transparent",
+        opacity: disabled ? 0.4 : 1,
+      }}
+    >
+      <Icon color={active ? "white" : colors.navy} size={21} />
+    </Pressable>
+  );
+}
+
 function ConversationList({
   activeId,
   onOpen,
@@ -222,70 +275,182 @@ function ConversationList({
       empty={!q.data?.length}
       emptyText="Bạn chưa có cuộc trò chuyện nào."
     >
-      {q.data?.map((c) => (
-        <Card
-          key={c.id}
-          color={c.id === activeId ? colors.blue : colors.canvas}
-          style={{ gap: 10 }}
-        >
-          {renaming?.id === c.id ? (
-            <>
-              <Field
-                label="Tên cuộc trò chuyện"
-                value={renaming.title}
-                maxLength={100}
-                autoFocus
-                onChangeText={(title) => setRenaming({ id: c.id, title })}
-              />
-              {rename.error && <Copy>{errorMessage(rename.error)}</Copy>}
-              <Button
-                title={rename.isPending ? "Đang lưu…" : "Lưu tên"}
-                disabled={rename.isPending || !renaming.title.trim()}
-                onPress={() =>
-                  rename.mutate({ id: c.id, title: renaming.title.trim() })
-                }
-              />
-              <Button
-                title="Hủy"
-                secondary
-                onPress={() => setRenaming(undefined)}
-              />
-            </>
-          ) : (
-            <>
-              <Title small>{c.title}</Title>
-              <Copy muted small>
+      {q.data?.map((c) =>
+        renaming?.id === c.id ? (
+          <Card key={c.id} style={{ gap: 10 }}>
+            <Field
+              compact
+              label="Tên cuộc trò chuyện"
+              value={renaming.title}
+              maxLength={100}
+              autoFocus
+              onChangeText={(title) => setRenaming({ id: c.id, title })}
+            />
+            {rename.error && <Copy>{errorMessage(rename.error)}</Copy>}
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  title="Hủy"
+                  secondary
+                  onPress={() => setRenaming(undefined)}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button
+                  title={rename.isPending ? "Đang lưu…" : "Lưu tên"}
+                  disabled={rename.isPending || !renaming.title.trim()}
+                  onPress={() =>
+                    rename.mutate({ id: c.id, title: renaming.title.trim() })
+                  }
+                />
+              </View>
+            </View>
+          </Card>
+        ) : (
+          <View
+            key={c.id}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              borderRadius: 16,
+              backgroundColor: c.id === activeId ? colors.blue : colors.canvas,
+              paddingLeft: 14,
+              paddingRight: 4,
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Mở lại cuộc trò chuyện ${c.title}`}
+              onPress={() => onOpen(c.id)}
+              style={{
+                flex: 1,
+                minHeight: 60,
+                justifyContent: "center",
+                gap: 2,
+              }}
+            >
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontFamily: fonts.medium,
+                  fontSize: 15,
+                  color: colors.navy,
+                }}
+              >
+                {c.title}
+              </Text>
+              <Text
+                style={{
+                  fontFamily: fonts.regular,
+                  fontSize: 12,
+                  color: colors.textSecondary,
+                }}
+              >
                 {c.turns} lượt ·{" "}
                 {new Date(c.updatedAt).toLocaleDateString("vi-VN")}
-              </Copy>
-              <Button title="Mở lại" onPress={() => onOpen(c.id)} />
-              <Button
-                title="Đổi tên"
-                secondary
-                onPress={() => setRenaming({ id: c.id, title: c.title })}
-              />
-              <Button
-                title="Xóa"
-                secondary
-                disabled={remove.isPending}
-                onPress={() =>
-                  Alert.alert("Xóa cuộc trò chuyện?", c.title, [
-                    { text: "Giữ lại", style: "cancel" },
-                    {
-                      text: "Xóa",
-                      style: "destructive",
-                      onPress: () => remove.mutate(c.id),
-                    },
-                  ])
-                }
-              />
-            </>
-          )}
-        </Card>
-      ))}
+              </Text>
+            </Pressable>
+            <IconButton
+              icon={Pencil}
+              label={`Đổi tên ${c.title}`}
+              onPress={() => setRenaming({ id: c.id, title: c.title })}
+            />
+            <IconButton
+              icon={Trash2}
+              label={`Xóa ${c.title}`}
+              disabled={remove.isPending}
+              onPress={() =>
+                Alert.alert("Xóa cuộc trò chuyện?", c.title, [
+                  { text: "Giữ lại", style: "cancel" },
+                  {
+                    text: "Xóa",
+                    style: "destructive",
+                    onPress: () => remove.mutate(c.id),
+                  },
+                ])
+              }
+            />
+          </View>
+        ),
+      )}
     </LoadState>
   );
 }
+
+function Bubble({ message }: { message: ChatMessage }) {
+  const mine = message.role === "user";
+  return (
+    <View style={{ gap: 10, alignItems: mine ? "flex-end" : "flex-start" }}>
+      {(!!message.content || message.streaming || !!message.error) && (
+        <View
+          style={{
+            maxWidth: "86%",
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+            borderRadius: 18,
+            borderBottomRightRadius: mine ? 6 : 18,
+            borderBottomLeftRadius: mine ? 18 : 6,
+            backgroundColor: mine ? colors.navy : colors.canvas,
+            gap: 6,
+          }}
+        >
+          {(!!message.content || message.streaming) && (
+            <Text
+              selectable
+              style={{
+                fontFamily: fonts.regular,
+                fontSize: 15,
+                lineHeight: 22,
+                color: mine
+                  ? "white"
+                  : message.content
+                    ? colors.navy
+                    : colors.textSecondary,
+              }}
+            >
+              {message.content || "Đang suy nghĩ…"}
+            </Text>
+          )}
+          {message.planning && (
+            <Text
+              style={{
+                fontFamily: fonts.regular,
+                fontSize: 12,
+                lineHeight: 18,
+                color: colors.textSecondary,
+              }}
+            >
+              Đang lập kế hoạch học, việc này có thể mất khoảng một phút…
+            </Text>
+          )}
+          {!!message.error && (
+            <Text
+              style={{
+                fontFamily: fonts.regular,
+                fontSize: 14,
+                lineHeight: 20,
+                color: colors.red,
+              }}
+            >
+              {message.error}
+            </Text>
+          )}
+        </View>
+      )}
+      {message.plan && (
+        <View style={{ alignSelf: "stretch" }}>
+          <PlanCard plan={message.plan} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+const SUGGESTIONS = [
+  "Phân biệt “since” và “for” giúp mình",
+  "Mẹo làm Part 5 nhanh hơn",
+  "Lập lịch học TOEIC 8 tuần cho mình",
+];
 
 export default function Assistant() {
   const client = useQueryClient();
@@ -344,8 +509,9 @@ export default function Assistant() {
     }
   };
 
-  const send = async () => {
-    const text = draft.trim().slice(0, MAX_MESSAGE);
+  const send = () => sendText(draft);
+  const sendText = async (raw: string) => {
+    const text = raw.trim().slice(0, MAX_MESSAGE);
     if (!text || busy.current) return;
     busy.current = true;
     setStreaming(true);
@@ -417,60 +583,204 @@ export default function Assistant() {
   };
 
   const nearLimit = draft.length >= MAX_MESSAGE - 300;
-  return (
-    <Detail title="Trợ lý tiếng Anh" auth>
-      <Button
-        title={history ? "Quay lại trò chuyện" : "Cuộc trò chuyện trước"}
-        secondary
+  const flags = useFeatureFlags();
+  const { user } = useSession();
+  const scroller = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const canSend = !!draft.trim() && !opening;
+  const ask = (text: string) => {
+    setDraft(text);
+    // Send on the next tick so the draft state is the suggestion.
+    setTimeout(() => void sendText(text), 0);
+  };
+  const header = (
+    <View
+      collapsable={false}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        paddingHorizontal: 16,
+        paddingTop: 12,
+        paddingBottom: 10,
+        borderBottomWidth: 1,
+        borderColor: colors.line,
+      }}
+    >
+      <View
+        style={{
+          width: 40,
+          height: 40,
+          borderRadius: 20,
+          backgroundColor: colors.yellow,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <MessageCirclePlus color={colors.navy} size={20} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text
+          accessibilityRole="header"
+          numberOfLines={1}
+          style={{ fontFamily: fonts.bold, fontSize: 17, color: colors.navy }}
+        >
+          {history ? "Cuộc trò chuyện trước" : "Trợ lý tiếng Anh"}
+        </Text>
+        <Text
+          numberOfLines={1}
+          style={{
+            fontFamily: fonts.regular,
+            fontSize: 12,
+            color: colors.textSecondary,
+          }}
+        >
+          Hỏi ngữ pháp, chữa câu sai, lập lịch học
+        </Text>
+      </View>
+      <IconButton
+        icon={History}
+        label={history ? "Quay lại trò chuyện" : "Cuộc trò chuyện trước"}
+        active={history}
         disabled={streaming}
         onPress={() => setHistory(!history)}
       />
-      {history ? (
-        <ConversationList
-          activeId={id}
-          onOpen={(c) => void open(c)}
-          onDeleted={(c) => {
-            if (c === idRef.current) startNew();
-          }}
-        />
-      ) : (
-        <>
-          {opening && <Copy muted>Đang mở cuộc trò chuyện…</Copy>}
-          {!messages.length && !opening && (
-            <Card color={colors.blue} style={{ gap: 12 }}>
-              <Title small>Bạn đang muốn hiểu điều gì?</Title>
-              <Copy muted>
-                Hỏi ngữ pháp, giải thích câu sai hoặc cùng lập lịch học phù hợp.
-              </Copy>
-            </Card>
-          )}
-          {messages.map((m) => (
-            <View key={m.id} style={{ gap: 12 }}>
-              <Card
-                color={m.role === "user" ? colors.blue : colors.canvas}
-                style={{ gap: 8 }}
+      <IconButton
+        icon={MessageCirclePlus}
+        label="Cuộc trò chuyện mới"
+        disabled={streaming}
+        onPress={startNew}
+      />
+      <IconButton icon={X} label="Đóng trợ lý" onPress={() => router.back()} />
+    </View>
+  );
+  const body = !user ? (
+    <View style={{ padding: 20, gap: 14 }}>
+      <Title small>Học tiếp cùng tài khoản của bạn</Title>
+      <Copy muted>Đăng nhập để trò chuyện với trợ lý tiếng Anh.</Copy>
+      <Button title="Đăng nhập" onPress={() => router.push("/login")} />
+    </View>
+  ) : flags.loading ? (
+    <View style={{ padding: 20 }}>
+      <BoneyardSkeleton />
+    </View>
+  ) : !flags.allowed("ai_voice") ? (
+    <View style={{ padding: 20 }}>
+      <Copy muted>Nội dung này chưa được mở cho tài khoản của bạn.</Copy>
+    </View>
+  ) : history ? (
+    <ScrollView
+      contentInsetAdjustmentBehavior="never"
+      automaticallyAdjustContentInsets={false}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ padding: 16, gap: 8 }}
+    >
+      <ConversationList
+        activeId={id}
+        onOpen={(c) => void open(c)}
+        onDeleted={(c) => {
+          if (c === idRef.current) startNew();
+        }}
+      />
+    </ScrollView>
+  ) : (
+    <ScrollView
+      ref={scroller}
+      contentInsetAdjustmentBehavior="never"
+      automaticallyAdjustContentInsets={false}
+      keyboardShouldPersistTaps="handled"
+      onContentSizeChange={() => {
+        // Only follow the conversation once there is one; scrolling an empty
+        // state while the sheet is still sliding up leaves it offset.
+        if (messages.length) scroller.current?.scrollToEnd({ animated: true });
+      }}
+      contentContainerStyle={{ padding: 16, gap: 12, flexGrow: 1 }}
+    >
+      {opening && <Copy muted>Đang mở cuộc trò chuyện…</Copy>}
+      {!messages.length && !opening && (
+        <View style={{ gap: 14, paddingTop: 8 }}>
+          <View style={{ gap: 4 }}>
+            <Title small>Bạn đang muốn hiểu điều gì?</Title>
+            <Copy muted>
+              Hỏi ngữ pháp, giải thích câu sai hoặc cùng lập lịch học phù hợp.
+            </Copy>
+          </View>
+          <View style={{ gap: 8 }}>
+            {SUGGESTIONS.map((q) => (
+              <Pressable
+                key={q}
+                accessibilityRole="button"
+                accessibilityLabel={q}
+                disabled={streaming}
+                onPress={() => ask(q)}
+                style={{
+                  minHeight: 48,
+                  justifyContent: "center",
+                  paddingHorizontal: 16,
+                  borderRadius: 16,
+                  backgroundColor: colors.blue,
+                }}
               >
-                <Copy muted small>
-                  {m.role === "user" ? "Bạn" : "Trợ lý"}
-                </Copy>
-                {(!!m.content || m.streaming) && (
-                  <Copy>
-                    {m.content || (m.streaming ? "Đang suy nghĩ…" : "")}
-                  </Copy>
-                )}
-                {m.planning && (
-                  <Copy muted small>
-                    Đang lập kế hoạch học, việc này có thể mất khoảng một phút…
-                  </Copy>
-                )}
-                {!!m.error && <Copy>{m.error}</Copy>}
-              </Card>
-              {m.plan && <PlanCard plan={m.plan} />}
-            </View>
-          ))}
-          <Button
-            title="Trò chuyện bằng giọng nói"
-            secondary
+                <Text
+                  style={{
+                    fontFamily: fonts.medium,
+                    fontSize: 14,
+                    color: colors.navy,
+                  }}
+                >
+                  {q}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
+      {messages.map((m) => (
+        <Bubble key={m.id} message={m} />
+      ))}
+    </ScrollView>
+  );
+  const composer =
+    user && !history && !flags.loading && flags.allowed("ai_voice") ? (
+      <View
+        style={{
+          paddingHorizontal: 12,
+          paddingTop: 8,
+          paddingBottom: 12,
+          gap: 6,
+          borderTopWidth: 1,
+          borderColor: colors.line,
+          backgroundColor: "white",
+        }}
+      >
+        {!!error && (
+          <Text
+            style={{
+              fontFamily: fonts.regular,
+              fontSize: 13,
+              lineHeight: 18,
+              color: colors.red,
+              paddingHorizontal: 4,
+            }}
+          >
+            {error}
+          </Text>
+        )}
+        {nearLimit && (
+          <Text
+            style={{
+              fontFamily: fonts.regular,
+              fontSize: 12,
+              color: colors.textSecondary,
+              paddingHorizontal: 4,
+            }}
+          >
+            {draft.length}/{MAX_MESSAGE} ký tự
+          </Text>
+        )}
+        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+          <IconButton
+            icon={AudioLines}
+            label="Trò chuyện bằng giọng nói"
             disabled={streaming}
             onPress={() =>
               router.push({
@@ -480,35 +790,71 @@ export default function Assistant() {
             }
           />
           <SpeechInput
+            compact
+            disabled={streaming}
+            onError={setError}
             onText={(text) => setDraft((d) => appendTranscript(d, text))}
           />
-          <Field
-            label="Lời nhắn của bạn"
+          <TextInput
+            accessibilityLabel="Lời nhắn của bạn"
             value={draft}
             onChangeText={(v) => setDraft(v.slice(0, MAX_MESSAGE))}
             maxLength={MAX_MESSAGE}
             multiline
-            placeholder="Giải thích giúp mình cách dùng…"
+            placeholder="Nhắn cho trợ lý…"
+            placeholderTextColor={colors.muted}
+            style={{
+              flex: 1,
+              minHeight: 44,
+              maxHeight: 120,
+              paddingHorizontal: 16,
+              paddingTop: 12,
+              paddingBottom: 12,
+              borderRadius: 22,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.canvas,
+              fontFamily: fonts.regular,
+              fontSize: 15,
+              color: colors.navy,
+              textAlignVertical: "center",
+            }}
           />
-          {nearLimit && (
-            <Copy small muted>
-              {draft.length}/{MAX_MESSAGE} ký tự
-            </Copy>
-          )}
-          {!!error && <Copy>{error}</Copy>}
-          <Button
-            title={streaming ? "Dừng trả lời" : "Gửi lời nhắn"}
-            disabled={!streaming && (!draft.trim() || opening)}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={streaming ? "Dừng trả lời" : "Gửi lời nhắn"}
+            disabled={!streaming && !canSend}
             onPress={() => (streaming ? abort.current?.abort() : void send())}
-          />
-          <Button
-            title="Cuộc trò chuyện mới"
-            secondary
-            disabled={streaming}
-            onPress={startNew}
-          />
-        </>
-      )}
-    </Detail>
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 22,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: colors.navy,
+              opacity: !streaming && !canSend ? 0.4 : 1,
+            }}
+          >
+            {streaming ? (
+              <Square color="white" size={16} fill="white" />
+            ) : (
+              <ArrowUp color="white" size={22} />
+            )}
+          </Pressable>
+        </View>
+      </View>
+    ) : null;
+  return (
+    <KeyboardAvoidingView
+      // Keep these views real: a formSheet that finds a ScrollView among
+      // flattened children lays the header out underneath it.
+      collapsable={false}
+      style={{ flex: 1, backgroundColor: "white" }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      {header}
+      {body}
+      {composer}
+    </KeyboardAvoidingView>
   );
 }

@@ -1,10 +1,24 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { ActivityIndicator, AppState } from "react-native";
+import { Mic, Square } from "lucide-react-native";
 import { Button, Copy } from "./ui";
+import { PressableScale } from "./motion";
+import { colors } from "../core/theme";
 import { useNativeMic } from "../audio/use-native-mic";
 import { joinPcm } from "../audio/pcm";
 import { api, errorMessage } from "../core/api";
-export function SpeechInput({ onText }: { onText: (text: string) => void }) {
+export function SpeechInput({
+  onText,
+  compact = false,
+  onError,
+  disabled = false,
+}: {
+  onText: (text: string) => void;
+  /** Round 44pt microphone button for a chat composer; errors go to onError. */
+  compact?: boolean;
+  onError?: (message: string) => void;
+  disabled?: boolean;
+}) {
   const chunks = useRef<ArrayBuffer[]>([]);
   const size = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -48,10 +62,65 @@ export function SpeechInput({ onText }: { onText: (text: string) => void }) {
       setAvailable(false);
     } catch (e) {
       setError(errorMessage(e));
+      onError?.(errorMessage(e));
     } finally {
       setPending(false);
     }
   };
+  const toggle = () => {
+    if (mic.isStreaming) void transcribe();
+    else {
+      chunks.current = [];
+      size.current = 0;
+      setError("");
+      void mic
+        .start()
+        .then((started) => {
+          if (started) {
+            setAvailable(true);
+            timer.current = setTimeout(() => void transcribe(), 60000);
+          }
+        })
+        .catch((e) => {
+          setError(errorMessage(e));
+          onError?.(errorMessage(e));
+        });
+    }
+  };
+  if (compact)
+    return (
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityLabel={
+          pending
+            ? "Đang chuyển lời nói…"
+            : mic.isStreaming
+              ? "Dừng & chuyển thành chữ"
+              : "Nhập bằng giọng nói"
+        }
+        disabled={pending || disabled}
+        onPress={toggle}
+        style={{
+          width: 44,
+          height: 44,
+          borderRadius: 22,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: mic.isStreaming ? colors.yellow : colors.canvas,
+          borderWidth: 1,
+          borderColor: colors.border,
+          opacity: disabled ? 0.45 : 1,
+        }}
+      >
+        {pending ? (
+          <ActivityIndicator color={colors.navy} />
+        ) : mic.isStreaming ? (
+          <Square color={colors.navy} size={18} fill={colors.navy} />
+        ) : (
+          <Mic color={colors.navy} size={20} />
+        )}
+      </PressableScale>
+    );
   return (
     <>
       <Button

@@ -189,3 +189,10 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test` (59 suites / 538 tests) 
 - The centred "‹ Luyện tập" link/button (full-page screens, Practice levels, Notebook, two Grammar steps) is replaced by a top-left back pill inside the hero header (`HeaderBack`; `PageScreen` header 230pt, `TabScreen back` header 236pt). Grammar's in-page steps use a left-aligned `BackLink`.
 - Verified on iPhone 13 simulator (`back-levels/prediction/notifications/notebook.png`). Jest 64 suites / 561 tests, lint and typecheck clean. Not opened on a device: Community, Activity, Skills (same `PageScreen`), the Grammar steps, Android.
 - Metro showed a Reanimated "opacity may be overwritten by a layout animation" warning; it comes from existing entrance animations, not this change.
+
+## 2026-12-13 — Assistant redesigned as a chat sheet with a floating bubble
+
+- New floating `AssistantBubble` (one tap opens the assistant anywhere it is allowed) and a rewritten `/assistant`: chat bubbles, suggestion chips, history list with rename/delete icons, docked composer (voice call, compact mic, input, send/stop). Chat logic (streaming, abort, plan card, history) is unchanged. `SpeechInput` got a `compact` icon variant.
+- Verified on iPhone 13 simulator (screenshots `chat-*.png`, `step1-2.png`): bubble on Overview above the tab bar; tap → sheet; tapping a suggestion sends it and shows the user bubble plus the red "Máy chủ AI chưa sẵn sàng." reply (ai-service offline). Fixed on the way: a formSheet laid the header under the scroll content (RNScreens "FormSheet with ScrollView" warning) → `collapsable={false}` + no automatic content insets.
+- Jest: 65 suites / 575 tests (bubble visibility rules, suggestion send, send/stop button), lint and typecheck clean.
+- Not verified: Android (modal fallback, keyboard `height` behaviour), soft keyboard over the composer (simulator used the hardware keyboard), voice dictation and voice call (the simulator crashes on microphone start, see 2026-12 QA notes), a real AI reply, history list/rename/delete, plan card inside the new bubbles.

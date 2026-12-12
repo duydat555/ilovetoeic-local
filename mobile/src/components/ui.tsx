@@ -365,6 +365,9 @@ export const ui = StyleSheet.create({
     borderRadius: 16,
     padding: 16,
     minHeight: 54,
+    // Hairline border keeps inputs visible on canvas-coloured cards as well as on white.
+    borderWidth: 1,
+    borderColor: c.border,
     fontFamily: fonts.regular,
     fontSize: 15,
     color: c.navy,
@@ -382,6 +385,8 @@ export const ui = StyleSheet.create({
     minHeight: 44,
     borderRadius: 20,
     backgroundColor: c.canvas,
+    borderWidth: 1,
+    borderColor: c.border,
   },
   chipText: { color: c.navy, fontFamily: fonts.medium, fontSize: 13 },
 });

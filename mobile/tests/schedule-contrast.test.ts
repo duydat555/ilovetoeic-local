@@ -13,3 +13,26 @@ it("schedule week and form cards use a white surface", () => {
   const cards = src.match(/<Card\s+color=\{colors\.white\}/g) ?? [];
   expect(cards.length).toBeGreaterThanOrEqual(2);
 });
+
+// QA pass 3: Field inputs and Chips stay visible on any canvas-coloured card because they carry a border.
+it("shared inputs and chips have a visible border", () => {
+  const ui = fs.readFileSync(
+    path.join(__dirname, "../src/components/ui.tsx"),
+    "utf8",
+  );
+  expect(ui).toMatch(/input: \{[^}]*borderWidth: 1/s);
+  expect(ui).toMatch(/chip: \{[^}]*borderWidth: 1/s);
+});
+
+// QA pass 3: routes opened from the vocabulary-study formSheet are declared as modals (no "shown as a modal" warning).
+it("vocabulary run screens declare presentation modal", () => {
+  const layout = fs.readFileSync(
+    path.join(__dirname, "../src/app/_layout.tsx"),
+    "utf8",
+  );
+  for (const name of ["flashcards", "vocabulary-quiz", "vocabulary-match"]) {
+    expect(layout).toMatch(
+      new RegExp(`name="${name}"[^>]*?presentation: "modal"`, "s"),
+    );
+  }
+});

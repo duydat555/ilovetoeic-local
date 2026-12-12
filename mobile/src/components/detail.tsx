@@ -159,6 +159,7 @@ export function Chips<T extends string | number>({
             {
               backgroundColor:
                 item.value === value ? colors.navy : colors.canvas,
+              borderColor: item.value === value ? colors.navy : colors.border,
               opacity: pressed ? 0.7 : 1,
             },
           ]}

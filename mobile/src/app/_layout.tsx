@@ -156,7 +156,22 @@ export default function RootLayout() {
               sheetCornerRadius: 32,
             }}
           />
-          <Stack.Screen name="flashcards" options={{ title: "Ôn từ vựng" }} />
+          {/* Opened from the vocabulary-study formSheet, so they are modals by design (explicit: avoids the "shown as a modal" warning). */}
+          <Stack.Screen
+            name="flashcards"
+            options={{
+              title: "Ôn từ vựng",
+              presentation: "modal",
+              headerRight: () => <CloseModal />,
+            }}
+          />
+          <Stack.Screen
+            name="vocabulary-quiz"
+            options={{
+              presentation: "modal",
+              headerRight: () => <CloseModal />,
+            }}
+          />
           <Stack.Screen
             name="search"
             options={{
@@ -166,7 +181,14 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen name="saved" options={{ title: "Câu hỏi đã lưu" }} />
-          <Stack.Screen name="vocabulary-match" options={{ title: "Ghép từ" }} />
+          <Stack.Screen
+            name="vocabulary-match"
+            options={{
+              title: "Ghép từ",
+              presentation: "modal",
+              headerRight: () => <CloseModal />,
+            }}
+          />
           <Stack.Screen
             name="vocabulary-bulk-add"
             options={{
@@ -177,10 +199,17 @@ export default function RootLayout() {
               sheetCornerRadius: 32,
             }}
           />
-          <Stack.Screen name="listening-notes" options={{ title: "Ghi chú của tôi" }} />
+          <Stack.Screen
+            name="listening-notes"
+            options={{ title: "Ghi chú của tôi" }}
+          />
           <Stack.Screen
             name="ranking-identity"
-            options={{ presentation: "fullScreenModal", headerShown: false, gestureEnabled: false }}
+            options={{
+              presentation: "fullScreenModal",
+              headerShown: false,
+              gestureEnabled: false,
+            }}
           />
         </Stack>
         <SessionRetryNotice />

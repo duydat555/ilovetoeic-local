@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { Modal, ScrollView, Text, View } from "react-native";
 import { PressableScale as Pressable } from "./motion";
+import { Plus } from "lucide-react-native";
+import { ActionButton, ActionRow } from "./actions";
 import { Chips } from "./detail";
 import { Button, Copy } from "./ui";
 import { colors, fonts } from "../core/theme";
@@ -171,12 +173,14 @@ export function GrammarNavigator({
               </View>
             )}
             {hasMore && (
-              <Button
-                title={loadingMore ? "Đang tải…" : "Tải thêm câu hỏi"}
-                secondary
-                disabled={loadingMore}
-                onPress={onLoadMore}
-              />
+              <ActionRow>
+                <ActionButton
+                  title={loadingMore ? "Đang tải…" : "Tải thêm câu hỏi"}
+                  icon={Plus}
+                  disabled={loadingMore}
+                  onPress={onLoadMore}
+                />
+              </ActionRow>
             )}
           </ScrollView>
           <Button title="Đóng" onPress={onClose} />

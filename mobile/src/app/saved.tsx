@@ -4,7 +4,9 @@ import { ScrollView, Text } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useBookmarks } from "../core/bookmarks";
 import { useSession } from "../core/session";
-import { Card, Copy, Title, Button, ui } from "../components/ui";
+import { BookmarkMinus } from "lucide-react-native";
+import { ActionButton, ActionRow } from "../components/actions";
+import { Card, Copy, Title, ui } from "../components/ui";
 import type { RawQuestion } from "../services/learning";
 export default function Saved() {
   const { user } = useSession();
@@ -57,17 +59,21 @@ export default function Saved() {
             {questions[id] && (
               <Copy>Đáp án: {questions[id].correct_answer}</Copy>
             )}
-            <Button
-              title="Xem câu hỏi"
-              onPress={() =>
-                router.push({ pathname: "/review", params: { id } })
-              }
-            />
-            <Button
-              title="Bỏ lưu câu hỏi"
-              secondary
-              onPress={() => toggle(id)}
-            />
+            <ActionRow>
+              <ActionButton
+                title="Xem câu hỏi"
+                variant="primary"
+                onPress={() =>
+                  router.push({ pathname: "/review", params: { id } })
+                }
+              />
+              <ActionButton
+                title="Bỏ lưu câu hỏi"
+                icon={BookmarkMinus}
+                variant="ghost"
+                onPress={() => toggle(id)}
+              />
+            </ActionRow>
           </Card>
         ))
       )}

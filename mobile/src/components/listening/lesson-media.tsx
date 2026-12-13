@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { Alert, Linking, View } from "react-native";
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
-import { Play } from "lucide-react-native";
+import { ExternalLink, Play } from "lucide-react-native";
+import { ActionButton, ActionRow } from "../actions";
 import { PressableScale as Pressable } from "../motion";
-import { Button } from "../ui";
 import { colors } from "../../core/theme";
 import {
   youTubeThumbnail,
@@ -66,7 +66,13 @@ export function YouTubeCard({ id, start }: { id: string; start: number }) {
           <Play color="white" size={26} />
         </View>
       </Pressable>
-      <Button title="Xem trên YouTube" secondary onPress={open} />
+      <ActionRow>
+        <ActionButton
+          title="Xem trên YouTube"
+          icon={ExternalLink}
+          onPress={open}
+        />
+      </ActionRow>
     </View>
   );
 }
@@ -134,21 +140,23 @@ export function LessonVideo({
           backgroundColor: colors.hero,
         }}
       />
-      <Button
-        title="Phát câu này"
-        secondary
-        onPress={() => {
-          try {
-            seekTo(player, start);
-            player.play();
-          } catch {
-            Alert.alert(
-              "Chưa phát được video",
-              "Hãy kiểm tra kết nối rồi thử lại.",
-            );
-          }
-        }}
-      />
+      <ActionRow>
+        <ActionButton
+          title="Phát câu này"
+          icon={Play}
+          onPress={() => {
+            try {
+              seekTo(player, start);
+              player.play();
+            } catch {
+              Alert.alert(
+                "Chưa phát được video",
+                "Hãy kiểm tra kết nối rồi thử lại.",
+              );
+            }
+          }}
+        />
+      </ActionRow>
     </View>
   );
 }

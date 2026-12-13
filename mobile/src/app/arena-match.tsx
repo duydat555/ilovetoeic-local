@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, AppState, Share, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams, useFocusEffect, router } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Timer, Trophy, UsersRound } from "lucide-react-native";
+import { LogOut, Timer, Trophy, UsersRound } from "lucide-react-native";
+import { ActionButton } from "../components/actions";
 import { Detail } from "../components/detail";
 import { PressableScale as Pressable } from "../components/motion";
 import {
@@ -417,9 +418,10 @@ export default function ArenaMatch() {
                   </Copy>
                 )}
               </View>
-              <Button
+              <ActionButton
                 title="Rời trận"
-                secondary
+                icon={LogOut}
+                variant="danger"
                 disabled={busy}
                 onPress={() =>
                   Alert.alert(

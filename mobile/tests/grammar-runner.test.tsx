@@ -78,7 +78,11 @@ it("reviews stored wrong questions and removes one when answered right", async (
   await act(async () => undefined);
   const stored = JSON.parse((await AsyncStorage.getItem(progressKey("u1")))!);
   expect(Object.keys(stored.wrongAnswers)).toHaveLength(1);
-  await fireEvent.press(screen.getByText("Danh sách câu hỏi"));
+  // The list button is an icon: no full-width "Danh sách câu hỏi" text button.
+  expect(screen.queryByText("Danh sách câu hỏi")).toBeNull();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Danh sách câu hỏi" }),
+  );
   expect(screen.getByText(/Đã làm 1\/2 câu/)).toBeTruthy();
 });
 

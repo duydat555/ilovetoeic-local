@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState } from "react-native";
 import { Mic, Square } from "lucide-react-native";
-import { Button, Copy } from "./ui";
+import { Copy } from "./ui";
+import { ActionButton, ActionRow } from "./actions";
 import { PressableScale } from "./motion";
 import { colors } from "../core/theme";
 import { useNativeMic } from "../audio/use-native-mic";
@@ -123,41 +124,42 @@ export function SpeechInput({
     );
   return (
     <>
-      <Button
-        title={
-          pending
-            ? "Đang chuyển lời nói…"
-            : mic.isStreaming
-              ? "Dừng & chuyển thành chữ"
-              : "Nhập bằng giọng nói"
-        }
-        secondary
-        disabled={pending}
-        onPress={() => {
-          if (mic.isStreaming) void transcribe();
-          else {
-            chunks.current = [];
-            size.current = 0;
-            setError("");
-            void mic
-              .start()
-              .then((started) => {
-                if (started) {
-                  setAvailable(true);
-                  timer.current = setTimeout(() => void transcribe(), 60000);
-                }
-              })
-              .catch((e) => setError(errorMessage(e)));
+      <ActionRow>
+        <ActionButton
+          title={
+            pending
+              ? "Đang chuyển lời nói…"
+              : mic.isStreaming
+                ? "Dừng & chuyển thành chữ"
+                : "Nhập bằng giọng nói"
           }
-        }}
-      />
-      {available && !mic.isStreaming && !pending && (
-        <Button
-          title="Chuyển bản ghi vừa rồi thành chữ"
-          secondary
-          onPress={() => void transcribe()}
+          icon={mic.isStreaming ? Square : Mic}
+          disabled={pending}
+          onPress={() => {
+            if (mic.isStreaming) void transcribe();
+            else {
+              chunks.current = [];
+              size.current = 0;
+              setError("");
+              void mic
+                .start()
+                .then((started) => {
+                  if (started) {
+                    setAvailable(true);
+                    timer.current = setTimeout(() => void transcribe(), 60000);
+                  }
+                })
+                .catch((e) => setError(errorMessage(e)));
+            }
+          }}
         />
-      )}
+        {available && !mic.isStreaming && !pending && (
+          <ActionButton
+            title="Chuyển bản ghi vừa rồi thành chữ"
+            onPress={() => void transcribe()}
+          />
+        )}
+      </ActionRow>
       {error && <Copy>{error}</Copy>}
     </>
   );

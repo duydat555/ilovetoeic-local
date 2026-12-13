@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { Text, View, type TextStyle } from "react-native";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BookOpen } from "lucide-react-native";
+import { ActionButton, ActionRow } from "../actions";
 import { Button, Card, Copy, Title } from "../ui";
 import { Field } from "../detail";
 import { errorMessage } from "../../core/api";
@@ -83,12 +85,14 @@ export function SentenceVocab({ sentenceId }: { sentenceId: string }) {
   return (
     <View style={{ gap: 10 }}>
       {!q.data && (
-        <Button
-          title={q.isPending ? "Đang tìm từ vựng…" : "Từ vựng trong câu"}
-          secondary
-          disabled={q.isPending}
-          onPress={() => q.mutate()}
-        />
+        <ActionRow>
+          <ActionButton
+            title={q.isPending ? "Đang tìm từ vựng…" : "Từ vựng trong câu"}
+            icon={BookOpen}
+            disabled={q.isPending}
+            onPress={() => q.mutate()}
+          />
+        </ActionRow>
       )}
       {q.error && <Copy>{errorMessage(q.error)}</Copy>}
       {q.data?.items.map((item) => (

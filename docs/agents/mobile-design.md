@@ -64,6 +64,8 @@ Dùng thay cho chồng nút to toàn chiều ngang:
 - `Segmented compact` (44pt) cho 2–3 lựa chọn ngang; `Field compact` / `lines` cho biểu mẫu dày (ô ngắn xếp 2 cột).
 - Nút lớn toàn chiều ngang (`Button`, `PrimaryButton`) chỉ dành cho **bước tiếp theo duy nhất** của màn.
 
+**Công cụ phụ trên màn làm bài** (danh sách câu hỏi, xem lời thoại/bản dịch, nhờ AI giải thích, phát lại, bỏ lưu…) dùng icon (`iconOnly`) hoặc `ActionButton` gọn trong `ActionRow`, đặt cạnh dòng trạng thái ("Câu 3/20") — không bao giờ là nút to toàn chiều ngang. Nút `Button` to chỉ dành cho bước tiếp theo duy nhất. Đáp án trắc nghiệm dùng `OptionButton` (`components/option-button.tsx`) ở mọi màn.
+
 Mẫu tham khảo: Sổ tay (`vocabulary-notebook.tsx`), Thời khóa biểu (`schedule.tsx`).
 
 ## 5. Biểu mẫu và công tắc

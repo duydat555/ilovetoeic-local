@@ -8,7 +8,10 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { ListChecks } from "lucide-react-native";
 import { Detail, LoadState } from "../components/detail";
+import { ActionButton } from "../components/actions";
+import { OptionButton } from "../components/option-button";
 import { PressableScale as Pressable } from "../components/motion";
 import { Button, Card, Copy, Title } from "../components/ui";
 import { HtmlContent } from "../components/html-content";
@@ -90,54 +93,14 @@ function Choice({
   state: "idle" | "right" | "wrong" | "dim";
   onPress: () => void;
 }) {
-  const bg =
-    state === "right"
-      ? colors.softGreen
-      : state === "wrong"
-        ? colors.softRed
-        : colors.canvas;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${letter}. ${text}`}
-      accessibilityState={{
-        disabled: state !== "idle",
-        selected: state === "wrong" || state === "right",
-      }}
-      disabled={state !== "idle"}
+    <OptionButton
+      prefix={letter}
+      label={text}
+      a11yLabel={`${letter}. ${text}`}
+      state={state}
       onPress={onPress}
-      style={{
-        minHeight: 52,
-        borderRadius: 16,
-        borderWidth: 1.5,
-        borderColor:
-          state === "right"
-            ? colors.green
-            : state === "wrong"
-              ? colors.red
-              : colors.line,
-        backgroundColor: bg,
-        padding: 14,
-        flexDirection: "row",
-        gap: 10,
-        opacity: state === "dim" ? 0.6 : 1,
-      }}
-    >
-      <Text style={{ fontFamily: fonts.bold, color: colors.navy }}>
-        {letter}.
-      </Text>
-      <Text
-        style={{
-          flex: 1,
-          fontFamily: fonts.regular,
-          fontSize: 15,
-          lineHeight: 22,
-          color: colors.navy,
-        }}
-      >
-        {text}
-      </Text>
-    </Pressable>
+    />
   );
 }
 
@@ -431,16 +394,26 @@ export default function GrammarRunner() {
                 <Copy>{warning}</Copy>
               </Card>
             )}
-            <Copy muted>
-              Câu {index + 1}/{total}
-              {score.done ? ` · Đúng ${score.right}/${score.done}` : ""}
-            </Copy>
-            <Button
-              title="Danh sách câu hỏi"
-              secondary
-              disabled={sync.isPending || !!sync.error}
-              onPress={() => setNavOpen(true)}
-            />
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <Copy muted>
+                Câu {index + 1}/{total}
+                {score.done ? ` · Đúng ${score.right}/${score.done}` : ""}
+              </Copy>
+              <ActionButton
+                title="Danh sách câu hỏi"
+                accessibilityLabel="Danh sách câu hỏi"
+                icon={ListChecks}
+                iconOnly
+                disabled={sync.isPending || !!sync.error}
+                onPress={() => setNavOpen(true)}
+              />
+            </View>
             <HtmlContent html={current.question_text} />
             <View style={{ gap: 10 }}>
               {LETTERS.map((letter) => {

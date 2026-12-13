@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { Text, View } from "react-native";
-import { Bot } from "lucide-react-native";
-import { Button, Copy } from "./ui";
+import { Bot, Lightbulb } from "lucide-react-native";
+import { ActionButton, ActionRow } from "./actions";
+import { Copy } from "./ui";
 import { errorMessage } from "../core/api";
 import { useFeatureFlags } from "../core/features";
 import { colors, fonts } from "../core/theme";
@@ -42,18 +43,20 @@ export function AiExplain({
   return (
     <View style={{ gap: 10 }}>
       {!result && (
-        <Button
-          title={
-            state === "loading"
-              ? "AI đang giải thích…"
-              : state === "error"
-                ? "Thử lại"
-                : "Nhờ AI giải thích"
-          }
-          secondary
-          disabled={state === "loading"}
-          onPress={() => void ask()}
-        />
+        <ActionRow>
+          <ActionButton
+            title={
+              state === "loading"
+                ? "AI đang giải thích…"
+                : state === "error"
+                  ? "Thử lại"
+                  : "Nhờ AI giải thích"
+            }
+            icon={Lightbulb}
+            disabled={state === "loading"}
+            onPress={() => void ask()}
+          />
+        </ActionRow>
       )}
       {state === "error" && (
         <Text accessibilityRole="alert" style={{ ...body, color: colors.red }}>

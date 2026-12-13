@@ -22,7 +22,16 @@ import {
   usePreventRemove,
 } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bookmark, CheckCircle, Check } from "lucide-react-native";
+import {
+  Bookmark,
+  CheckCircle,
+  Check,
+  EyeOff,
+  FileText,
+  Languages,
+  RotateCcw,
+} from "lucide-react-native";
+import { ActionButton, ActionRow } from "../components/actions";
 import RenderHTML, { defaultSystemFonts } from "react-native-render-html";
 import {
   Card,
@@ -583,7 +592,13 @@ function RunnerBody({
       {resumed && (
         <Card color={colors.blue} style={{ gap: 10 }}>
           <Copy>Bạn đang học tiếp lượt làm dở lần trước.</Copy>
-          <Button title="Làm lại từ đầu" secondary onPress={restart} />
+          <ActionRow>
+            <ActionButton
+              title="Làm lại từ đầu"
+              icon={RotateCcw}
+              onPress={restart}
+            />
+          </ActionRow>
         </Card>
       )}
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
@@ -615,24 +630,26 @@ function RunnerBody({
       ))}
       {groupChecked && (group.transcript || group.translation) && (
         <View style={{ gap: 12 }}>
-          {!!group.transcript && (
-            <Button
-              title={showTranscript ? "Ẩn lời thoại" : "Xem lời thoại"}
-              secondary
-              onPress={() => setShowTranscript((v) => !v)}
-            />
-          )}
+          <ActionRow>
+            {!!group.transcript && (
+              <ActionButton
+                title={showTranscript ? "Ẩn lời thoại" : "Xem lời thoại"}
+                icon={showTranscript ? EyeOff : FileText}
+                onPress={() => setShowTranscript((v) => !v)}
+              />
+            )}
+            {!!group.translation && (
+              <ActionButton
+                title={showTranslation ? "Ẩn bản dịch" : "Xem bản dịch"}
+                icon={Languages}
+                onPress={() => setShowTranslation((v) => !v)}
+              />
+            )}
+          </ActionRow>
           {showTranscript && !!group.transcript && (
             <Card>
               <HtmlContent html={group.transcript} />
             </Card>
-          )}
-          {!!group.translation && (
-            <Button
-              title={showTranslation ? "Ẩn bản dịch" : "Xem bản dịch"}
-              secondary
-              onPress={() => setShowTranslation((v) => !v)}
-            />
           )}
           {showTranslation && !!group.translation && (
             <Card>

@@ -20,6 +20,7 @@ const TAB_PATHS = new Set([
 const HIDDEN = [
   "/assistant",
   "/community",
+  "/listening-lesson",
   "/voice-conversation",
   "/exam",
   "/practice-runner",

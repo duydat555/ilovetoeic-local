@@ -10,6 +10,7 @@ import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { Pause, Play, RotateCcw } from "lucide-react-native";
 import { PressableScale as Pressable } from "./motion";
 import { Copy } from "./ui";
+import { Equalizer } from "./listening/karaoke";
 import { colors, fonts } from "../core/theme";
 
 export const SPEEDS = [0.5, 0.75, 1, 1.25] as const;
@@ -22,8 +23,14 @@ export type SegmentAudioHandle = { play: () => void; pause: () => void };
  */
 export const SegmentAudio = forwardRef<
   SegmentAudioHandle,
-  { uri: string; start?: number; end?: number | null }
->(function SegmentAudio({ uri, start = 0, end }, ref) {
+  {
+    uri: string;
+    start?: number;
+    end?: number | null;
+    /** Absolute playback time (seconds) while playing; used for karaoke. */
+    onTime?: (time: number, playing: boolean) => void;
+  }
+>(function SegmentAudio({ uri, start = 0, end, onTime }, ref) {
   const [initialUri] = useState(uri);
   const loadedUri = useRef(uri);
   const player = useAudioPlayer(initialUri, { updateInterval: 100 });
@@ -50,6 +57,9 @@ export const SegmentAudio = forwardRef<
   useEffect(() => {
     if (status.playing && end && status.currentTime >= end) player.pause();
   }, [end, status.currentTime, status.playing, player]);
+  useEffect(() => {
+    onTime?.(status.currentTime, status.playing);
+  }, [onTime, status.currentTime, status.playing]);
   const play = () => {
     if (!status.isLoaded) return;
     try {
@@ -106,7 +116,10 @@ export const SegmentAudio = forwardRef<
           )}
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Copy>{status.playing ? "Đang phát" : "Nghe câu này"}</Copy>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Copy>{status.playing ? "Đang phát" : "Nghe câu này"}</Copy>
+            <Equalizer playing={status.playing} />
+          </View>
           <Copy small muted>
             {ready
               ? `${Math.floor(Math.min(shownNow, Math.max(0, shownTotal)))} / ${Math.floor(Math.max(0, shownTotal))} giây`

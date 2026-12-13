@@ -1,12 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Text } from "react-native";
+import { AppState, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import {
   setAudioModeAsync,
   useAudioPlayer,
   useAudioPlayerStatus,
 } from "expo-audio";
-import { Button, Copy, Card, Title } from "./ui";
+import { Button, Copy, Card } from "./ui";
+import { Reveal } from "./motion";
+import { KaraokeText, type KaraokeInfo } from "./listening/karaoke";
+import {
+  MicButton,
+  ScoreRing,
+  Wave,
+  scoreTone,
+} from "./listening/shadow-parts";
 import { LookupText } from "./listening/notes";
 import { useNativeMic } from "../audio/use-native-mic";
 import { joinPcm } from "../audio/pcm";
@@ -80,7 +88,9 @@ export function Shadowing({
   sentenceId,
   index,
   onSaved,
+  karaoke,
 }: {
+  karaoke?: KaraokeInfo;
   text: string;
   setId: string;
   sentenceId: string;
@@ -276,53 +286,169 @@ export function Shadowing({
       setPhase("idle");
     }
   };
+  const busy = phase === "connecting" || phase === "scoring";
+  const isRecording = phase === "listening";
+  const micLabel = isRecording
+    ? "Dừng & chấm phát âm"
+    : phase === "connecting"
+      ? "Đang kết nối…"
+      : phase === "scoring"
+        ? "Đang chấm…"
+        : result
+          ? "Nói lại"
+          : "Bắt đầu nói";
+  const textStyle = {
+    fontFamily: fonts.medium,
+    fontSize: 20,
+    lineHeight: 30,
+    color: colors.navy,
+  } as const;
+  const tone = result ? scoreTone(result.score) : null;
   return (
-    <Card style={{ gap: 16 }}>
-      <Title small>Nói theo câu mẫu</Title>
-      <Copy muted>
-        Đọc rõ từng từ. Kết quả phát âm sẽ được chấm từ giọng nói của bạn.
-      </Copy>
-      <LookupText
-        sentence={text}
+    <Card style={{ gap: 16, padding: 18 }}>
+      <Text
         style={{
-          fontFamily: fonts.medium,
-          fontSize: 17,
-          lineHeight: 26,
-          color: colors.navy,
+          fontFamily: fonts.bold,
+          fontSize: 13,
+          letterSpacing: 0.6,
+          color: colors.muted,
         }}
       >
-        {words.length === 0
-          ? text
-          : words.map((w) => (
-              <Text
-                key={w.i}
+        NÓI THEO CÂU MẪU
+      </Text>
+      {karaoke?.playing && words.length === 0 ? (
+        <KaraokeText
+          words={karaoke.words}
+          timings={karaoke.timings}
+          time={karaoke.time}
+          style={textStyle}
+        />
+      ) : (
+        <LookupText sentence={text} style={textStyle}>
+          {words.length === 0
+            ? text
+            : words.map((w) => (
+                <Text
+                  key={w.i}
+                  style={{
+                    color:
+                      w.state === "ok"
+                        ? colors.green
+                        : w.state === "bad"
+                          ? colors.red
+                          : w.state === "current"
+                            ? colors.navy
+                            : colors.muted,
+                    textDecorationLine:
+                      w.state === "current" ? "underline" : "none",
+                  }}
+                >
+                  {w.word}{" "}
+                </Text>
+              ))}
+        </LookupText>
+      )}
+      <View style={{ alignItems: "center", gap: 6 }}>
+        {isRecording ? <Wave active /> : null}
+        <MicButton
+          recording={isRecording}
+          busy={busy}
+          label={micLabel}
+          onPress={() => {
+            if (isRecording) {
+              release();
+              setPhase("scoring");
+              socket.current?.send(JSON.stringify({ type: "stop" }));
+            } else void start();
+          }}
+        />
+        <Text
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={{
+            fontFamily: fonts.medium,
+            fontSize: 14,
+            color: colors.textSecondary,
+          }}
+        >
+          {isRecording
+            ? "Đang nghe bạn nói… chạm để dừng"
+            : micLabel === "Bắt đầu nói"
+              ? "Chạm micro rồi đọc rõ từng từ"
+              : micLabel}
+        </Text>
+      </View>
+      {result && tone && (
+        <Reveal style={{ gap: 14 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+            <ScoreRing score={Math.round(result.score)} />
+            <View style={{ flex: 1, gap: 6 }}>
+              <View
                 style={{
-                  color:
-                    w.state === "ok"
-                      ? colors.green
-                      : w.state === "bad"
-                        ? colors.red
-                        : w.state === "current"
-                          ? colors.navy
-                          : colors.muted,
-                  textDecorationLine:
-                    w.state === "current" ? "underline" : "none",
+                  alignSelf: "flex-start",
+                  paddingHorizontal: 12,
+                  minHeight: 28,
+                  borderRadius: 14,
+                  backgroundColor: tone.soft,
+                  justifyContent: "center",
                 }}
               >
-                {w.word}{" "}
+                <Text
+                  style={{
+                    fontFamily: fonts.bold,
+                    fontSize: 13,
+                    color: tone.color,
+                  }}
+                >
+                  {tone.label}
+                </Text>
+              </View>
+              <Text
+                style={{
+                  fontFamily: fonts.regular,
+                  fontSize: 14,
+                  lineHeight: 20,
+                  color: colors.textSecondary,
+                }}
+              >
+                Bạn đọc: {result.heard || "…"}
               </Text>
-            ))}
-      </LookupText>
-      {result && (
-        <>
-          <Title small>{result.score}/100</Title>
-          <Copy>{result.heard}</Copy>
+            </View>
+          </View>
           {result.words
             .filter((w) => w.tip)
             .map((w) => (
-              <Copy key={w.i}>
-                {w.word}: {w.tip}
-              </Copy>
+              <View
+                key={w.i}
+                style={{
+                  flexDirection: "row",
+                  gap: 8,
+                  padding: 12,
+                  borderRadius: 14,
+                  backgroundColor: colors.softRed,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: fonts.bold,
+                    fontSize: 14,
+                    color: colors.red,
+                  }}
+                >
+                  {w.word}
+                </Text>
+                <Text
+                  style={{
+                    flex: 1,
+                    fontFamily: fonts.regular,
+                    fontSize: 14,
+                    lineHeight: 20,
+                    color: colors.navy,
+                  }}
+                >
+                  {w.tip}
+                </Text>
+              </View>
             ))}
           {replayUri && <Replay key={replayUri} uri={replayUri} />}
           <Copy muted>{saved ? "Đã lưu tiến độ" : "Chưa lưu tiến độ"}</Copy>
@@ -334,28 +460,19 @@ export function Shadowing({
           {!saved && (
             <Button title="Thử lưu lại" onPress={() => void persist(result)} />
           )}
-        </>
+        </Reveal>
       )}
-      {error && <Copy>{error}</Copy>}
-      <Button
-        title={
-          phase === "listening"
-            ? "Dừng & chấm phát âm"
-            : phase === "connecting"
-              ? "Đang kết nối…"
-              : phase === "scoring"
-                ? "Đang chấm…"
-                : "Bắt đầu nói"
-        }
-        disabled={phase === "connecting" || phase === "scoring"}
-        onPress={() => {
-          if (phase === "listening") {
-            release();
-            setPhase("scoring");
-            socket.current?.send(JSON.stringify({ type: "stop" }));
-          } else void start();
-        }}
-      />
+      {error && (
+        <View
+          style={{
+            padding: 12,
+            borderRadius: 14,
+            backgroundColor: colors.softRed,
+          }}
+        >
+          <Copy>{error}</Copy>
+        </View>
+      )}
     </Card>
   );
 }

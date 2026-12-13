@@ -7,7 +7,7 @@ import {
   it,
   jest,
 } from "@jest/globals";
-import { Alert, Linking } from "react-native";
+import { Alert, Linking, StyleSheet } from "react-native";
 import {
   act,
   fireEvent,
@@ -540,5 +540,37 @@ describe("Tra từ và nghe lại", () => {
     expect(
       await screen.findByRole("button", { name: "Nghe lại giọng mình" }),
     ).toBeTruthy();
+  });
+});
+
+describe("Karaoke và khung bài học", () => {
+  it("lights words up with the audio clock in Chỉ xem and can be switched off", async () => {
+    const audio = jest.requireMock("expo-audio") as {
+      useAudioPlayerStatus: () => unknown;
+    };
+    const original = audio.useAudioPlayerStatus;
+    audio.useAudioPlayerStatus = () => ({
+      playing: true,
+      currentTime: 2.2,
+      duration: 5,
+      isLoaded: true,
+    });
+    try {
+      await show(lesson(), "watch");
+      const word = (t: string) =>
+        StyleSheet.flatten(screen.getByText(t).props.style);
+      // 10 words over 1..4s: at 2.2s the 4th word is being spoken.
+      expect(word("one").color).toBe("#1B2A4A");
+      expect(word("ten").color).not.toBe("#1B2A4A");
+      await fireEvent.press(screen.getByRole("switch", { name: "Karaoke" }));
+      // Off: the sentence is one plain, long-pressable text again.
+      expect(screen.getByText(TEN)).toBeTruthy();
+    } finally {
+      audio.useAudioPlayerStatus = original;
+    }
+  });
+  it("has no karaoke switch in Nghe chép", async () => {
+    await show(lesson(), "dictation");
+    expect(screen.queryByRole("switch", { name: "Karaoke" })).toBeNull();
   });
 });

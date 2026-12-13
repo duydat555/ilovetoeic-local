@@ -105,8 +105,7 @@ beforeEach(() => {
         },
       };
     if (path.startsWith("/listening/categories")) return { categories: [] };
-    if (path.startsWith("/listening/mix"))
-      return { sets: [set("mix1")] };
+    if (path.startsWith("/listening/mix")) return { sets: [set("mix1")] };
     if (path.startsWith("/listening/sets?"))
       return {
         sets: [set("a", { completionRate: 50 }), set("b")],

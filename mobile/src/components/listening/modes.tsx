@@ -4,6 +4,7 @@ import { PressableScale as Pressable } from "../motion";
 import { Button, Card, Copy, Title } from "../ui";
 import { Field } from "../detail";
 import { LookupText } from "./notes";
+import { KaraokeText, type KaraokeInfo } from "./karaoke";
 import { colors, fonts } from "../../core/theme";
 import type { ListeningSentence } from "../../../../packages/shared/src/types";
 import {
@@ -706,26 +707,37 @@ export function DictationMode({ sentence, onComplete, onRedo }: ModeProps) {
 export function ReadAlong({
   sentence,
   maskable = false,
+  karaoke,
 }: {
   sentence: ListeningSentence;
   maskable?: boolean;
+  karaoke?: KaraokeInfo;
 }) {
   const [masked, setMasked] = useState(false);
   return (
     <View style={{ gap: 12 }}>
-      <Card style={{ gap: 8 }}>
-        <LookupText
-          sentence={sentence.text}
-          enabled={!masked}
-          style={{
-            fontFamily: fonts.medium,
-            fontSize: 18,
-            lineHeight: 28,
-            color: masked ? colors.canvas : colors.navy,
-            backgroundColor: masked ? colors.line : "transparent",
-            borderRadius: 8,
-          }}
-        />
+      <Card style={{ gap: 8, padding: 18 }}>
+        {karaoke?.playing && !masked ? (
+          <KaraokeText
+            words={karaoke.words}
+            timings={karaoke.timings}
+            time={karaoke.time}
+            style={{ fontSize: 20, lineHeight: 30 }}
+          />
+        ) : (
+          <LookupText
+            sentence={sentence.text}
+            enabled={!masked}
+            style={{
+              fontFamily: fonts.medium,
+              fontSize: 20,
+              lineHeight: 30,
+              color: masked ? colors.canvas : colors.navy,
+              backgroundColor: masked ? colors.line : "transparent",
+              borderRadius: 8,
+            }}
+          />
+        )}
         {!!sentence.phoneticUs && !masked && (
           <Copy muted>/{sentence.phoneticUs}/</Copy>
         )}

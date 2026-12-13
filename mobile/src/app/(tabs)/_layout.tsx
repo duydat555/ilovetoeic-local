@@ -21,10 +21,7 @@ export default function Tabs() {
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="practice" hidden={!flags.allowed("mock_test")}>
         <NativeTabs.Trigger.Icon
-          sf={{
-            default: "square.and.pencil",
-            selected: "square.and.pencil.circle.fill",
-          }}
+          sf={{ default: "pencil.circle", selected: "pencil.circle.fill" }}
           md={{ default: "edit", selected: "edit_square" }}
         />
         <NativeTabs.Trigger.Label>Luyện tập</NativeTabs.Trigger.Label>

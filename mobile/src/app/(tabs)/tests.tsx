@@ -219,49 +219,54 @@ export default function Tests() {
               {item.test ? (
                 <View
                   style={{
-                    padding: 16,
+                    padding: 14,
                     borderRadius: 20,
+                    borderCurve: "continuous",
                     borderWidth: 1,
                     borderColor: colors.border,
                     backgroundColor: "#F4F6FA",
-                    gap: 10,
+                    gap: 12,
                   }}
                 >
-                  <Text
-                    style={{
-                      fontFamily: fonts.medium,
-                      fontSize: 17,
-                      lineHeight: 26,
-                      color: colors.navy,
-                    }}
-                  >
-                    {item.test.source || "TOEIC"} {item.test.year} ·{" "}
-                    {item.test.name}
-                  </Text>
-                  <Copy muted>
-                    {item.test.total_questions
-                      ? `${item.test.total_questions} câu · `
-                      : ""}
-                    {item.test.year} ·{" "}
-                    {user
-                      ? history.isPending
-                        ? "Đang tải tiến độ"
-                        : history.error
-                          ? "Chưa tải được tiến độ"
-                          : `${attempts.filter((a) => a.testId === item.test!.id).length} lượt đã làm`
-                      : "Chưa đăng nhập"}
-                  </Copy>
-                  <ActionRow>
+                  <View style={{ gap: 2 }}>
+                    <Text
+                      numberOfLines={2}
+                      style={{
+                        fontFamily: fonts.medium,
+                        fontSize: 17,
+                        lineHeight: 24,
+                        color: colors.navy,
+                      }}
+                    >
+                      {item.test.source || "TOEIC"} {item.test.year} ·{" "}
+                      {item.test.name}
+                    </Text>
+                    <Copy muted>
+                      {item.test.total_questions
+                        ? `${item.test.total_questions} câu · `
+                        : ""}
+                      {user
+                        ? history.isPending
+                          ? "Đang tải tiến độ"
+                          : history.error
+                            ? "Chưa tải được tiến độ"
+                            : `${attempts.filter((a) => a.testId === item.test!.id).length} lượt đã làm`
+                        : "Chưa đăng nhập"}
+                    </Copy>
+                  </View>
+                  <View style={{ flexDirection: "row", gap: 8 }}>
                     <ActionButton
                       title="Thi thử"
                       variant="primary"
+                      style={{ flex: 1 }}
                       onPress={() => setup(item.test!, "exam")}
                     />
                     <ActionButton
                       title="Luyện tập"
+                      style={{ flex: 1 }}
                       onPress={() => setup(item.test!, "practice")}
                     />
-                  </ActionRow>
+                  </View>
                 </View>
               ) : item.attempt ? (
                 <AttemptCard attempt={item.attempt} />

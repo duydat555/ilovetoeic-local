@@ -116,23 +116,6 @@ export function HeaderBack({
 }
 
 /** Figma App Header (192pt gradient) + white sheet that overlaps from y=152. */
-/** Navy strip behind a scrolling header so pulling down past the top shows navy, not a white gap. */
-export function TopBackdrop() {
-  return (
-    <View
-      pointerEvents="none"
-      style={{
-        position: "absolute",
-        top: 0,
-        left: 0,
-        right: 0,
-        height: 480,
-        backgroundColor: colors.hero,
-      }}
-    />
-  );
-}
-
 export function TabScreen({
   title,
   subtitle,
@@ -153,7 +136,8 @@ export function TabScreen({
   back?: string;
 }>) {
   void onRefresh;
-  if (pinnedHeader && scroll)
+  void pinnedHeader;
+  if (scroll)
     return (
       <View style={{ flex: 1, backgroundColor: "white" }}>
         <AppHeader
@@ -186,65 +170,30 @@ export function TabScreen({
         </ScrollView>
       </View>
     );
-  if (!scroll)
-    return (
-      <View style={{ flex: 1, backgroundColor: "white" }}>
-        <AppHeader
-          title={title}
-          subtitle={subtitle}
-          avatarUri={avatarUri}
-          back={back}
-        />
-        <View
-          style={{
-            flex: 1,
-            marginTop: -40,
-            paddingTop: 20,
-            borderTopLeftRadius: radius.sheet,
-            borderTopRightRadius: radius.sheet,
-            backgroundColor: "white",
-            width: "100%",
-            maxWidth: 560,
-            alignSelf: "center",
-            overflow: "hidden",
-          }}
-        >
-          {children}
-        </View>
-      </View>
-    );
   return (
     <View style={{ flex: 1, backgroundColor: "white" }}>
-      <TopBackdrop />
-      <ScrollView
-        contentInsetAdjustmentBehavior="never"
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 130 }}
-        bounces
+      <AppHeader
+        title={title}
+        subtitle={subtitle}
+        avatarUri={avatarUri}
+        back={back}
+      />
+      <View
+        style={{
+          flex: 1,
+          marginTop: -40,
+          paddingTop: 20,
+          borderTopLeftRadius: radius.sheet,
+          borderTopRightRadius: radius.sheet,
+          backgroundColor: "white",
+          width: "100%",
+          maxWidth: 560,
+          alignSelf: "center",
+          overflow: "hidden",
+        }}
       >
-        <AppHeader
-          title={title}
-          subtitle={subtitle}
-          avatarUri={avatarUri}
-          back={back}
-        />
-        <View
-          style={{
-            marginTop: -40,
-            backgroundColor: "white",
-            borderTopLeftRadius: radius.sheet,
-            borderTopRightRadius: radius.sheet,
-            borderCurve: "continuous",
-            paddingTop: 20,
-            gap: 28,
-            alignItems: "center",
-          }}
-        >
-          <View style={{ width: "100%", maxWidth: 560, gap: 28 }}>
-            {children}
-          </View>
-        </View>
-      </ScrollView>
+        {children}
+      </View>
     </View>
   );
 }

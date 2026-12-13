@@ -1,7 +1,18 @@
-import React, { useMemo, useState } from "react";
-import { Text, TextInput, View } from "react-native";
-import { PressableScale as Pressable } from "../motion";
-import { Button, Card, Copy, Title } from "../ui";
+import React, { useEffect, useMemo, useState } from "react";
+import { Animated, Text, TextInput, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
+import {
+  CircleCheck,
+  CircleX,
+  Eye,
+  EyeOff,
+  Headphones,
+  Lightbulb,
+  RotateCcw,
+} from "lucide-react-native";
+import { PressableScale as Pressable, Reveal } from "../motion";
+import { ActionButton, ActionRow } from "../actions";
+import { Button, Card, Copy } from "../ui";
 import { Field } from "../detail";
 import { LookupText } from "./notes";
 import { KaraokeText, type KaraokeInfo } from "./karaoke";
@@ -47,6 +58,34 @@ function OptionButton({
   state: OptionState;
   onPress: () => void;
 }) {
+  const reduce = useReducedMotion();
+  const [shake] = useState(() => new Animated.Value(0));
+  // A wrong pick shakes once (web: option shake); still under Reduce Motion.
+  useEffect(() => {
+    if (state !== "wrong" || reduce) return;
+    Animated.sequence([
+      Animated.timing(shake, {
+        toValue: 1,
+        duration: 60,
+        useNativeDriver: true,
+      }),
+      Animated.timing(shake, {
+        toValue: -1,
+        duration: 90,
+        useNativeDriver: true,
+      }),
+      Animated.timing(shake, {
+        toValue: 1,
+        duration: 90,
+        useNativeDriver: true,
+      }),
+      Animated.timing(shake, {
+        toValue: 0,
+        duration: 60,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [state, reduce, shake]);
   const bg =
     state === "right"
       ? colors.softGreen
@@ -58,65 +97,186 @@ function OptionButton({
       ? colors.green
       : state === "wrong"
         ? colors.red
-        : colors.line;
+        : "transparent";
   const disabled = state !== "idle";
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{
-        disabled,
-        selected: state === "wrong" || state === "right",
-      }}
-      disabled={disabled}
-      onPress={onPress}
+    <Animated.View
       style={{
-        minHeight: 52,
-        borderRadius: 16,
-        borderWidth: 1.5,
-        borderColor: border,
-        backgroundColor: bg,
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        flexDirection: "row",
-        gap: 10,
-        alignItems: "center",
-        opacity: state === "dim" || state === "out" ? 0.5 : 1,
+        transform: [
+          {
+            translateX: shake.interpolate({
+              inputRange: [-1, 1],
+              outputRange: [-8, 8],
+            }),
+          },
+        ],
       }}
     >
-      {prefix && (
-        <Text style={{ fontFamily: fonts.bold, color: colors.navy }}>
-          {prefix}
-        </Text>
-      )}
-      <Text
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{
+          disabled,
+          selected: state === "wrong" || state === "right",
+        }}
+        disabled={disabled}
+        onPress={onPress}
         style={{
-          flex: 1,
-          fontFamily: fonts.regular,
-          fontSize: 15,
-          lineHeight: 22,
-          color: colors.navy,
-          textDecorationLine: state === "out" ? "line-through" : "none",
+          minHeight: 56,
+          borderRadius: 16,
+          borderCurve: "continuous",
+          borderWidth: 2,
+          borderColor: border,
+          backgroundColor: bg,
+          paddingHorizontal: 12,
+          paddingVertical: 10,
+          flexDirection: "row",
+          gap: 12,
+          alignItems: "center",
+          opacity: state === "dim" || state === "out" ? 0.5 : 1,
         }}
       >
-        {label}
-      </Text>
-    </Pressable>
+        {prefix && (
+          <View
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 16,
+              backgroundColor:
+                state === "right"
+                  ? colors.green
+                  : state === "wrong"
+                    ? colors.red
+                    : colors.white,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: fonts.bold,
+                fontSize: 14,
+                color:
+                  state === "right" || state === "wrong"
+                    ? "white"
+                    : colors.navy,
+              }}
+            >
+              {prefix}
+            </Text>
+          </View>
+        )}
+        <Text
+          style={{
+            flex: 1,
+            fontFamily: fonts.medium,
+            fontSize: 15,
+            lineHeight: 22,
+            color: colors.navy,
+            textDecorationLine: state === "out" ? "line-through" : "none",
+          }}
+        >
+          {label}
+        </Text>
+        {state === "right" && <CircleCheck color={colors.green} size={22} />}
+        {state === "wrong" && <CircleX color={colors.red} size={22} />}
+      </Pressable>
+    </Animated.View>
   );
 }
 
+/** Result banner: icon + title, soft green / red, fades in. */
 function Feedback({
   ok,
   title,
   children,
 }: React.PropsWithChildren<{ ok: boolean; title: string }>) {
   return (
-    <Card color={ok ? colors.softGreen : colors.softRed} style={{ gap: 8 }}>
-      <Title small>{title}</Title>
+    <Reveal
+      style={{
+        gap: 8,
+        padding: 16,
+        borderRadius: 18,
+        borderCurve: "continuous",
+        backgroundColor: ok ? colors.softGreen : colors.softRed,
+      }}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        {ok ? (
+          <CircleCheck color={colors.green} size={22} />
+        ) : (
+          <CircleX color={colors.red} size={22} />
+        )}
+        <Text
+          style={{
+            flex: 1,
+            fontFamily: fonts.bold,
+            fontSize: 17,
+            lineHeight: 24,
+            color: colors.navy,
+          }}
+        >
+          {title}
+        </Text>
+      </View>
       {children}
-    </Card>
+    </Reveal>
   );
 }
+
+/** One short instruction line under a small icon, shared by every mode. */
+function Instruction({ children }: React.PropsWithChildren) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+      <Headphones
+        color={colors.textSecondary}
+        size={18}
+        style={{ marginTop: 2 }}
+      />
+      <Text
+        style={{
+          flex: 1,
+          fontFamily: fonts.regular,
+          fontSize: 14,
+          lineHeight: 20,
+          color: colors.textSecondary,
+        }}
+      >
+        {children}
+      </Text>
+    </View>
+  );
+}
+
+/** Small pill such as "Đã dùng 1 gợi ý · trừ 1 điểm". */
+function StatusPill({
+  children,
+  tone = "info",
+}: React.PropsWithChildren<{ tone?: "info" | "warn" }>) {
+  return (
+    <View
+      style={{
+        alignSelf: "flex-start",
+        minHeight: 28,
+        paddingHorizontal: 12,
+        borderRadius: 14,
+        justifyContent: "center",
+        backgroundColor: tone === "warn" ? colors.softYellow : colors.blue,
+      }}
+    >
+      <Text
+        style={{ fontFamily: fonts.medium, fontSize: 13, color: colors.navy }}
+      >
+        {children}
+      </Text>
+    </View>
+  );
+}
+
+const sentenceCard = {
+  padding: 18,
+  gap: 10,
+} as const;
 
 /* ---------------- Chép cả câu ---------------- */
 
@@ -139,9 +299,9 @@ export function TranscribeMode({ sentence, onComplete, onRedo }: ModeProps) {
   if (!submitted)
     return (
       <View style={{ gap: 14 }}>
-        <Copy muted>
+        <Instruction>
           Nghe rồi gõ lại cả câu. Không cần viết hoa hay đúng dấu câu.
-        </Copy>
+        </Instruction>
         <Field
           label="Câu bạn nghe được"
           value={typed}
@@ -151,13 +311,19 @@ export function TranscribeMode({ sentence, onComplete, onRedo }: ModeProps) {
           autoCorrect={false}
           placeholder="Gõ câu tiếng Anh bạn nghe được…"
         />
-        {hintOn && <Copy>Gợi ý: {letterHint(sentence.text)}</Copy>}
-        <Button
-          title="Gợi ý chữ cái đầu"
-          secondary
-          disabled={hintOn}
-          onPress={() => setHintOn(true)}
-        />
+        {hintOn && (
+          <StatusPill tone="warn">
+            Gợi ý: {letterHint(sentence.text)}
+          </StatusPill>
+        )}
+        <ActionRow>
+          <ActionButton
+            title="Gợi ý chữ cái đầu"
+            icon={Lightbulb}
+            disabled={hintOn}
+            onPress={() => setHintOn(true)}
+          />
+        </ActionRow>
         <Button title="Kiểm tra" disabled={!typed.trim()} onPress={submit} />
       </View>
     );
@@ -174,7 +340,7 @@ export function TranscribeMode({ sentence, onComplete, onRedo }: ModeProps) {
             : "Dưới 70% nên câu này chưa được tính. Bấm Làm lại để thử lần nữa."}
         </Copy>
       </Feedback>
-      <Card style={{ gap: 10 }}>
+      <Card style={sentenceCard}>
         <Copy muted small>
           Bài của bạn so với đáp án (xanh: đúng, đỏ: sai, vàng: thiếu)
         </Copy>
@@ -191,7 +357,9 @@ export function TranscribeMode({ sentence, onComplete, onRedo }: ModeProps) {
           <Copy muted>{sentence.translationVi}</Copy>
         )}
       </Card>
-      <Button title="Làm lại" secondary onPress={onRedo} />
+      <ActionRow>
+        <ActionButton title="Làm lại" icon={RotateCcw} onPress={onRedo} />
+      </ActionRow>
     </View>
   );
 }
@@ -284,7 +452,9 @@ export function MeaningMode({
   const ok = c.selected === correct;
   return (
     <View style={{ gap: 12 }}>
-      <Copy muted>Nghe câu tiếng Anh, rồi chọn nghĩa tiếng Việt đúng.</Copy>
+      <Instruction>
+        Nghe câu tiếng Anh, rồi chọn nghĩa tiếng Việt đúng.
+      </Instruction>
       {options.map((o, i) => (
         <OptionButton
           key={o}
@@ -295,12 +465,14 @@ export function MeaningMode({
         />
       ))}
       {c.selected === null ? (
-        <Button
-          title="Gợi ý: loại 1 đáp án"
-          secondary
-          disabled={!c.canHint}
-          onPress={c.hint}
-        />
+        <ActionRow>
+          <ActionButton
+            title="Gợi ý: loại 1 đáp án"
+            icon={Lightbulb}
+            disabled={!c.canHint}
+            onPress={c.hint}
+          />
+        </ActionRow>
       ) : (
         <>
           <Feedback ok={ok} title={ok ? "Chính xác!" : "Chưa đúng"}>
@@ -311,7 +483,9 @@ export function MeaningMode({
             </Copy>
             <LookupText sentence={sentence.text}>“{sentence.text}”</LookupText>
           </Feedback>
-          <Button title="Làm lại" secondary onPress={onRedo} />
+          <ActionRow>
+            <ActionButton title="Làm lại" icon={RotateCcw} onPress={onRedo} />
+          </ActionRow>
         </>
       )}
     </View>
@@ -338,14 +512,16 @@ export function WordMode({ sentence, onComplete, onRedo }: ModeProps) {
   const gap = c.selected === null ? " _____ " : ` ${ok ? target : c.selected} `;
   return (
     <View style={{ gap: 12 }}>
-      <Copy muted>Nghe câu, rồi chọn từ còn thiếu trong chỗ trống.</Copy>
-      <Card>
+      <Instruction>
+        Nghe câu, rồi chọn từ còn thiếu trong chỗ trống.
+      </Instruction>
+      <Card style={sentenceCard}>
         <Text
           accessibilityLabel="Câu có chỗ trống"
           style={{
             fontFamily: fonts.regular,
-            fontSize: 17,
-            lineHeight: 28,
+            fontSize: 20,
+            lineHeight: 32,
             color: colors.navy,
           }}
         >
@@ -378,18 +554,22 @@ export function WordMode({ sentence, onComplete, onRedo }: ModeProps) {
         />
       ))}
       {c.selected === null ? (
-        <Button
-          title="Gợi ý: loại 1 đáp án"
-          secondary
-          disabled={!c.canHint}
-          onPress={c.hint}
-        />
+        <ActionRow>
+          <ActionButton
+            title="Gợi ý: loại 1 đáp án"
+            icon={Lightbulb}
+            disabled={!c.canHint}
+            onPress={c.hint}
+          />
+        </ActionRow>
       ) : (
         <>
           <Feedback ok={ok} title={ok ? "Chính xác!" : "Chưa đúng"}>
             <Copy>Từ đúng trong câu là “{target}”.</Copy>
           </Feedback>
-          <Button title="Làm lại" secondary onPress={onRedo} />
+          <ActionRow>
+            <ActionButton title="Làm lại" icon={RotateCcw} onPress={onRedo} />
+          </ActionRow>
         </>
       )}
     </View>
@@ -433,81 +613,104 @@ export function ListenCheckMode({ sentence, onComplete }: ModeProps) {
   };
   return (
     <View style={{ gap: 14 }}>
-      <Copy muted>
+      <Instruction>
         Nghe câu, rồi gõ từng từ vào ô. Mỗi từ được mở sẵn trừ 1 điểm.
-      </Copy>
+      </Instruction>
+      <Card style={sentenceCard}>
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            gap: 8,
+            alignItems: "center",
+          }}
+        >
+          {tokens.map((t) =>
+            isShown(t.index) ? (
+              <Text
+                key={t.index}
+                style={{
+                  minHeight: 44,
+                  paddingHorizontal: 10,
+                  paddingVertical: 10,
+                  borderRadius: 12,
+                  backgroundColor: colors.softGreen,
+                  fontFamily: fonts.medium,
+                  fontSize: 15,
+                  color: colors.navy,
+                }}
+              >
+                {t.word}
+              </Text>
+            ) : (
+              <TextInput
+                key={t.index}
+                accessibilityLabel={`Từ thứ ${t.index + 1}`}
+                value={inputs[t.index] || ""}
+                onChangeText={(v) => setInputs((p) => ({ ...p, [t.index]: v }))}
+                autoCapitalize="none"
+                autoCorrect={false}
+                spellCheck={false}
+                style={{
+                  minHeight: 44,
+                  width: Math.max(56, Math.min(140, t.word.length * 13 + 24)),
+                  paddingHorizontal: 10,
+                  borderRadius: 12,
+                  borderWidth: 1.5,
+                  borderColor: colors.line,
+                  backgroundColor: colors.white,
+                  fontFamily: fonts.regular,
+                  fontSize: 15,
+                  color: colors.navy,
+                }}
+              />
+            ),
+          )}
+          <Text style={{ fontFamily: fonts.bold, color: colors.navy }}>
+            {trailing}
+          </Text>
+        </View>
+      </Card>
       <View
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={`${done} trên ${tokens.length} từ`}
         style={{
-          flexDirection: "row",
-          flexWrap: "wrap",
-          gap: 8,
-          alignItems: "center",
+          height: 6,
+          borderRadius: 3,
+          backgroundColor: colors.line,
+          overflow: "hidden",
         }}
       >
-        {tokens.map((t) =>
-          isShown(t.index) ? (
-            <Text
-              key={t.index}
-              style={{
-                minHeight: 44,
-                paddingHorizontal: 10,
-                paddingVertical: 10,
-                borderRadius: 12,
-                backgroundColor: colors.softGreen,
-                fontFamily: fonts.medium,
-                fontSize: 15,
-                color: colors.navy,
-              }}
-            >
-              {t.word}
-            </Text>
-          ) : (
-            <TextInput
-              key={t.index}
-              accessibilityLabel={`Từ thứ ${t.index + 1}`}
-              value={inputs[t.index] || ""}
-              onChangeText={(v) => setInputs((p) => ({ ...p, [t.index]: v }))}
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              style={{
-                minHeight: 44,
-                width: Math.max(56, Math.min(140, t.word.length * 13 + 24)),
-                paddingHorizontal: 10,
-                borderRadius: 12,
-                borderWidth: 1.5,
-                borderColor: colors.line,
-                backgroundColor: colors.white,
-                fontFamily: fonts.regular,
-                fontSize: 15,
-                color: colors.navy,
-              }}
-            />
-          ),
-        )}
-        <Text style={{ fontFamily: fonts.bold, color: colors.navy }}>
-          {trailing}
-        </Text>
+        <View
+          style={{
+            width: `${tokens.length ? (done / tokens.length) * 100 : 0}%`,
+            height: 6,
+            backgroundColor: allDone ? colors.green : colors.yellow,
+          }}
+        />
       </View>
-      <Copy>
+      <StatusPill tone={hints > 0 ? "warn" : "info"}>
         {done}/{tokens.length} từ · Điểm {score}/10
-      </Copy>
+      </StatusPill>
       {finished && !!sentence.translationVi && (
         <Copy muted>{sentence.translationVi}</Copy>
       )}
       {!finished && (
         <>
-          <Button
-            title="Mở từ tiếp theo"
-            secondary
-            disabled={allDone}
-            onPress={openNext}
-          />
-          <Button
-            title={showFull ? "Ẩn cả câu" : "Hiện cả câu"}
-            secondary
-            onPress={toggleFull}
-          />
+          <ActionRow>
+            <ActionButton
+              title="Mở từ tiếp theo"
+              icon={Lightbulb}
+              disabled={allDone}
+              onPress={openNext}
+            />
+            <ActionButton
+              title={showFull ? "Ẩn cả câu" : "Hiện cả câu"}
+              icon={showFull ? EyeOff : Eye}
+              onPress={toggleFull}
+            />
+          </ActionRow>
         </>
       )}
       <Button
@@ -572,10 +775,10 @@ export function DictationMode({ sentence, onComplete, onRedo }: ModeProps) {
   const allRight = correct === blanks.length;
   return (
     <View style={{ gap: 14 }}>
-      <Copy muted>
+      <Instruction>
         Nghe câu, gõ các từ còn thiếu vào ô trống. Mỗi gợi ý trừ 1 điểm.
-      </Copy>
-      <Card>
+      </Instruction>
+      <Card style={sentenceCard}>
         <View
           style={{
             flexDirection: "row",
@@ -592,7 +795,7 @@ export function DictationMode({ sentence, onComplete, onRedo }: ModeProps) {
                   key={i}
                   style={{
                     fontFamily: fonts.regular,
-                    fontSize: 17,
+                    fontSize: 19,
                     color: colors.navy,
                   }}
                 >
@@ -665,22 +868,24 @@ export function DictationMode({ sentence, onComplete, onRedo }: ModeProps) {
       )}
       {!submitted ? (
         <>
-          <Copy small muted>
+          <StatusPill tone={hints > 0 ? "warn" : "info"}>
             {hints > 0
               ? `Đã dùng ${hints} gợi ý (trừ ${hints} điểm).`
               : "Chưa dùng gợi ý nào."}
-          </Copy>
-          <Button
-            title="Gợi ý 1 chữ cái"
-            secondary
-            disabled={allRight}
-            onPress={hint}
-          />
-          <Button
-            title={sampleShown ? "Ẩn câu mẫu" : "Xem câu mẫu"}
-            secondary
-            onPress={toggleSample}
-          />
+          </StatusPill>
+          <ActionRow>
+            <ActionButton
+              title="Gợi ý 1 chữ cái"
+              icon={Lightbulb}
+              disabled={allRight}
+              onPress={hint}
+            />
+            <ActionButton
+              title={sampleShown ? "Ẩn câu mẫu" : "Xem câu mẫu"}
+              icon={sampleShown ? EyeOff : Eye}
+              onPress={toggleSample}
+            />
+          </ActionRow>
           <Button title="Kiểm tra" onPress={() => finish(inputs, hints)} />
         </>
       ) : (
@@ -695,7 +900,9 @@ export function DictationMode({ sentence, onComplete, onRedo }: ModeProps) {
               <Copy muted>Phát âm: /{sentence.phoneticUs}/</Copy>
             )}
           </Feedback>
-          <Button title="Làm lại" secondary onPress={onRedo} />
+          <ActionRow>
+            <ActionButton title="Làm lại" icon={RotateCcw} onPress={onRedo} />
+          </ActionRow>
         </>
       )}
     </View>

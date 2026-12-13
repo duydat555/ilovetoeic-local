@@ -1,7 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { ChevronLeft, RotateCcw, Subtitles } from "lucide-react-native";
+import {
+  ChevronLeft,
+  CircleCheck,
+  RotateCcw,
+  Subtitles,
+} from "lucide-react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import {
   useMutation,
@@ -12,14 +17,18 @@ import {
 import { Detail, LoadState } from "../components/detail";
 import { HeaderBack, tint } from "../components/dash";
 import { ActionButton, ActionRow } from "../components/actions";
-import { PressableScale as Pressable, ScreenEnter } from "../components/motion";
+import {
+  PressableScale as Pressable,
+  Reveal,
+  ScreenEnter,
+} from "../components/motion";
 import { ChipScroller } from "../components/listening/library";
 import {
   useWordTimings,
   type KaraokeInfo,
 } from "../components/listening/karaoke";
 import { Shadowing } from "../components/shadowing";
-import { Button, Card, Copy, Title } from "../components/ui";
+import { Button, Card, Copy } from "../components/ui";
 import { SegmentAudio } from "../components/segment-audio";
 import { QuestionImage } from "../components/question-media";
 import {
@@ -606,20 +615,44 @@ export function LessonContent({
             ) : activeMode === "listen_full" ? (
               <ReadAlong sentence={sentence} maskable karaoke={karaoke} />
             ) : done ? (
-              <Card color={colors.softGreen} style={{ gap: 10 }}>
-                <Title small>Bạn đã hoàn thành câu này</Title>
+              <Reveal
+                style={{
+                  gap: 10,
+                  padding: 18,
+                  borderRadius: 18,
+                  borderCurve: "continuous",
+                  backgroundColor: colors.softGreen,
+                }}
+              >
+                <View
+                  style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+                >
+                  <CircleCheck color={colors.green} size={22} />
+                  <Text
+                    style={{
+                      flex: 1,
+                      fontFamily: fonts.bold,
+                      fontSize: 17,
+                      color: colors.navy,
+                    }}
+                  >
+                    Bạn đã hoàn thành câu này
+                  </Text>
+                </View>
                 {savedScore != null && <Copy>Điểm: {savedScore}/10</Copy>}
                 <LookupText sentence={sentence.text} />
                 {!!sentence.translationVi && (
                   <Copy muted>{sentence.translationVi}</Copy>
                 )}
-                <Button
-                  title="Làm lại câu này"
-                  secondary
-                  disabled={resetSentence.isPending}
-                  onPress={redo}
-                />
-              </Card>
+                <ActionRow>
+                  <ActionButton
+                    title="Làm lại câu này"
+                    icon={RotateCcw}
+                    disabled={resetSentence.isPending}
+                    onPress={redo}
+                  />
+                </ActionRow>
+              </Reveal>
             ) : activeMode === "dictation" ? (
               <DictationMode key={modeKey} {...modeProps} />
             ) : activeMode === "transcribe" ? (

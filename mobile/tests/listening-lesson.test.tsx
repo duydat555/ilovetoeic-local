@@ -574,3 +574,39 @@ describe("Karaoke và khung bài học", () => {
     expect(screen.queryByRole("switch", { name: "Karaoke" })).toBeNull();
   });
 });
+
+describe("Giao diện các chế độ luyện", () => {
+  it("Nghe check shows word progress and moves it as words open", async () => {
+    await show(lesson([sentence({ text: "Good morning." })]), "listen_check");
+    const bar = () => screen.getByRole("progressbar");
+    expect(bar().props.accessibilityLabel).toBe("0 trên 2 từ");
+    await fireEvent.changeText(screen.getByLabelText("Từ thứ 1"), "good");
+    expect(bar().props.accessibilityLabel).toBe("1 trên 2 từ");
+    expect(screen.getByText("1/2 từ · Điểm 10/10")).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Mở từ tiếp theo" }),
+    );
+    expect(bar().props.accessibilityLabel).toBe("2 trên 2 từ");
+    expect(screen.getByText("2/2 từ · Điểm 9/10")).toBeTruthy();
+  });
+  it("Chọn nghĩa marks the wrong pick and the right answer, then offers Làm lại", async () => {
+    const s = sentence({
+      text: "We meet at noon.",
+      translationVi: "Chúng ta gặp nhau lúc trưa.",
+      distractors: ["Sai một", "Sai hai", "Sai ba"],
+    });
+    await show(lesson([s]), "mean_select");
+    await fireEvent.press(screen.getByRole("button", { name: "Sai một" }));
+    expect(screen.getByText("Chưa đúng")).toBeTruthy();
+    const mark = (name: string) =>
+      screen.getByRole("button", { name }).props.accessibilityState;
+    expect(mark("Sai một")).toEqual(
+      expect.objectContaining({ selected: true }),
+    );
+    expect(mark("Chúng ta gặp nhau lúc trưa.")).toEqual(
+      expect.objectContaining({ selected: true }),
+    );
+    expect(progressCalls()).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Làm lại" })).toBeTruthy();
+  });
+});

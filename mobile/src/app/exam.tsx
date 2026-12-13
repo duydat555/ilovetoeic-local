@@ -11,6 +11,7 @@ import { useKeepAwake } from "expo-keep-awake";
 import { Flag, ListChecks } from "lucide-react-native";
 import { Detail, LoadState, json } from "../components/detail";
 import { Card, Copy, Title, Button } from "../components/ui";
+import { guardedBackOptions } from "../components/guarded-back";
 import { PressableScale as Pressable } from "../components/motion";
 import { HtmlContent } from "../components/html-content";
 import { QuestionAudio, QuestionImage } from "../components/question-media";
@@ -371,7 +372,9 @@ export default function Exam() {
     const numbers = group.questions.map((item) => item.question_number);
     return (
       <>
-        <Stack.Screen options={{ title: examTitle }} />
+        <Stack.Screen
+          options={{ title: examTitle, ...guardedBackOptions(running || busy) }}
+        />
         <ExamKeepAwake />
         <ScrollView
           ref={list}

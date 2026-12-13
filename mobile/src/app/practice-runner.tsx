@@ -32,6 +32,7 @@ import {
   RotateCcw,
 } from "lucide-react-native";
 import { ActionButton, ActionRow } from "../components/actions";
+import { guardedBackOptions } from "../components/guarded-back";
 import RenderHTML, { defaultSystemFonts } from "react-native-render-html";
 import {
   Card,
@@ -462,39 +463,38 @@ function RunnerBody({
     syncRef.current = "saved";
     onRestart();
   };
-  usePreventRemove(
+  const leaveGuard =
     sync === "saving" ||
-      (finished && sync === "error") ||
-      (!finished && Object.keys(answers).length > 0),
-    ({ repeat }) => {
-      if (sync === "saving") {
-        Alert.alert(
-          "Đang lưu kết quả",
-          "Đợi một chút để kết quả được lưu xong nhé.",
-        );
-        return;
-      }
-      if (finished)
-        return Alert.alert(
-          "Kết quả chưa được lưu",
-          "Nếu rời đi bây giờ, lượt luyện này chưa được ghi vào tiến độ.",
-          [
-            { text: "Thử lưu lại", onPress: () => void save() },
-            { text: "Rời đi", style: "destructive", onPress: repeat },
-          ],
-        );
+    (finished && sync === "error") ||
+    (!finished && Object.keys(answers).length > 0);
+  usePreventRemove(leaveGuard, ({ repeat }) => {
+    if (sync === "saving") {
       Alert.alert(
-        "Rời bài luyện?",
-        sessionKey
-          ? "Bài làm dở được giữ lại, lần sau bạn có thể học tiếp."
-          : "Lượt này chưa xong nên chưa được tính kết quả. Các câu đã trả lời vẫn được ghi nhận.",
+        "Đang lưu kết quả",
+        "Đợi một chút để kết quả được lưu xong nhé.",
+      );
+      return;
+    }
+    if (finished)
+      return Alert.alert(
+        "Kết quả chưa được lưu",
+        "Nếu rời đi bây giờ, lượt luyện này chưa được ghi vào tiến độ.",
         [
-          { text: "Học tiếp", style: "cancel" },
-          { text: "Rời bài", style: "destructive", onPress: repeat },
+          { text: "Thử lưu lại", onPress: () => void save() },
+          { text: "Rời đi", style: "destructive", onPress: repeat },
         ],
       );
-    },
-  );
+    Alert.alert(
+      "Rời bài luyện?",
+      sessionKey
+        ? "Bài làm dở được giữ lại, lần sau bạn có thể học tiếp."
+        : "Lượt này chưa xong nên chưa được tính kết quả. Các câu đã trả lời vẫn được ghi nhận.",
+      [
+        { text: "Học tiếp", style: "cancel" },
+        { text: "Rời bài", style: "destructive", onPress: repeat },
+      ],
+    );
+  });
   if (finished) {
     const rate = Math.round((correct / items.length) * 100);
     const wrongCount = items.length - correct;
@@ -505,7 +505,10 @@ function RunnerBody({
         contentContainerStyle={{ padding: 24, gap: 22, alignItems: "center" }}
       >
         <Stack.Screen
-          options={{ title: "Kết quả luyện tập", gestureEnabled: true }}
+          options={{
+            title: "Kết quả luyện tập",
+            ...guardedBackOptions(leaveGuard),
+          }}
         />
         <CheckCircle color={colors.green} size={72} />
         <Title>Thêm một bước tiến!</Title>
@@ -587,6 +590,7 @@ function RunnerBody({
             : testId
               ? "Luyện đề thi"
               : `Part ${part} · Level ${level}`,
+          ...guardedBackOptions(leaveGuard),
         }}
       />
       {resumed && (

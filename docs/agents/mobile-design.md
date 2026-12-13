@@ -68,6 +68,8 @@ Dùng thay cho chồng nút to toàn chiều ngang:
 
 **Công cụ phụ trên màn làm bài** (danh sách câu hỏi, xem lời thoại/bản dịch, nhờ AI giải thích, phát lại, bỏ lưu…) dùng icon (`iconOnly`) hoặc `ActionButton` gọn trong `ActionRow`, đặt cạnh dòng trạng thái ("Câu 3/20") — không bao giờ là nút to toàn chiều ngang. Nút `Button` to chỉ dành cho bước tiếp theo duy nhất. Đáp án trắc nghiệm dùng `OptionButton` (`components/option-button.tsx`) ở mọi màn.
 
+**Màn có hộp thoại "Rời bài?" (`usePreventRemove`: làm bài luyện, thi thử, cuộc gọi giọng nói):** không dùng nút Quay lại native của iOS. Khi JS từ chối thoát ("Học tiếp") sau khi UIKit đã bắt đầu pop, thanh header bị mất hẳn (không nút quay lại, không tiêu đề) — lỗi đã gặp ở màn luyện tập. Dùng `guardedBackOptions(guard)` (`components/guarded-back.tsx`): nút Quay lại tự vẽ gọi `router.back()` từ JS, và tắt vuốt-quay-lại khi đang chặn. Hoặc ẩn header native (`headerShown: false`) rồi dùng `HeaderBack`. `tests/guarded-back.test.tsx` quét mã và đỏ nếu một màn có `usePreventRemove` mà thiếu một trong hai cách.
+
 Mẫu tham khảo: Sổ tay (`vocabulary-notebook.tsx`), Thời khóa biểu (`schedule.tsx`).
 
 ## 5. Biểu mẫu và công tắc

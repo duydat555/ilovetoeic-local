@@ -46,6 +46,7 @@ import {
   MIC_DENIED,
 } from "../audio/use-native-mic";
 import { base64 } from "../audio/pcm";
+import { micBlockedReason } from "../audio/mic-support";
 import { API_URL, getApiToken, errorMessage } from "../core/api";
 import { pcmOutput } from "../../modules/toeic-native";
 import {
@@ -151,6 +152,11 @@ export default function VoiceConversation() {
     ),
   );
   const start = async () => {
+    const blocked = micBlockedReason();
+    if (blocked) {
+      dispatch({ type: "local_error", message: blocked, code: "mic" });
+      return;
+    }
     dispatch({ type: "connect" });
     let granted = false;
     try {
@@ -249,6 +255,9 @@ export default function VoiceConversation() {
     muted: "Đã tắt micro",
     idle: "Sẵn sàng",
   };
+  const captions = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const goBack = () =>
+    router.canGoBack() ? router.back() : router.replace("/(tabs)" as never);
   const insets = useSafeAreaInsets();
   const mode = MODE_OPTIONS.find((o) => o.value === settings.mode);
   const toggleMute = () => {
@@ -280,12 +289,7 @@ export default function VoiceConversation() {
           justifyContent: "space-between",
         }}
       >
-        <Round
-          label="Quay lại"
-          size={44}
-          onPress={() => router.back()}
-          tone="glass"
-        >
+        <Round label="Quay lại" size={44} onPress={goBack} tone="glass">
           <ChevronLeft color="white" size={24} />
         </Round>
         <Pressable
@@ -422,7 +426,7 @@ export default function VoiceConversation() {
             <View style={{ flexDirection: "row", gap: 12, marginTop: 4 }}>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => router.back()}
+                onPress={goBack}
                 style={{
                   flex: 1,
                   minHeight: 52,
@@ -512,7 +516,7 @@ export default function VoiceConversation() {
                 marginTop: 4,
               }}
             >
-              <VoiceOrb state={state.agent} size={live ? 190 : 200} />
+              <VoiceOrb state={state.agent} size={200} />
             </View>
 
             <View style={{ flex: 1, paddingHorizontal: 20 }}>
@@ -634,7 +638,10 @@ export default function VoiceConversation() {
                 <ScrollView
                   style={{ marginTop: 12 }}
                   contentContainerStyle={{ gap: 8, paddingBottom: 8 }}
-                  ref={(r) => r?.scrollToEnd({ animated: true })}
+                  ref={captions}
+                  onContentSizeChange={() =>
+                    captions.current?.scrollToEnd({ animated: true })
+                  }
                 >
                   {shown.slice(-6).map((e) => (
                     <View

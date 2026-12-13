@@ -89,6 +89,7 @@ export function VoiceOrb({
   );
   return (
     <View
+      pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={{

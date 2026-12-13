@@ -120,3 +120,7 @@ Mẫu tham khảo: Sổ tay (`vocabulary-notebook.tsx`), Thời khóa biểu (`s
 | `src/components/toggle.tsx` | `ToggleRow`, `SwitchTrack` |
 | `src/components/assistant-bubble.tsx`, `src/app/assistant.tsx` | bong bóng và màn chat |
 | `src/components/motion.tsx` | `PressableScale`, `ScreenEnter` |
+
+## Kiểm chứng giao diện (không đoán)
+
+Một màn hình chỉ được coi là xong khi: (1) mỗi nút có test bấm thật, (2) lỗi đã sửa có test đỏ khi bỏ bản sửa (kiểm tra đột biến), (3) đã chạy trên máy ảo, chụp ảnh và không có crash mới. Chi tiết ở mục "Quy tắc kiểm chứng" trong `docs/agents/mobile-app.md`. Bẫy đã gặp: lớp trang trí (quả cầu, vòng tròn lan toả) phải có `pointerEvents="none"` để không chặn chạm vào nút ở dưới; nút quay lại không được chỉ gọi `router.back()` vì màn mở bằng liên kết không có lịch sử.

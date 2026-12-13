@@ -6,6 +6,7 @@ import {
   setAudioModeAsync,
 } from "expo-audio";
 import { mono16k } from "./pcm";
+import { micBlockedReason } from "./mic-support";
 
 export const MIC_DENIED = "Hãy cho phép dùng micro trong Cài đặt để luyện nói.";
 
@@ -51,6 +52,8 @@ export function useNativeMic(onBuffer: (pcm: ArrayBuffer) => void) {
     };
   }, [stop]);
   const start = useCallback(async () => {
+    const blocked = micBlockedReason();
+    if (blocked) throw new Error(blocked);
     if (!(await requestMicPermission())) throw new Error(MIC_DENIED);
     if (!alive.current) return false;
     recording.current = true;

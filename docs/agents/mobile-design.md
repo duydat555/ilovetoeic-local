@@ -42,6 +42,7 @@ Tài liệu này ghi lại **ngôn ngữ thiết kế** của app học viên đ
 | Chat | `/assistant` (formSheet 0.85/1) | mở từ bong bóng nổi |
 | Gọi giọng nói | `/voice-conversation` (`voice-conversation.tsx`) | toàn màn hình nền navy: quả cầu `VoiceOrb` đổi màu/nhịp theo trạng thái, chip chọn chế độ, nút vàng "Bắt đầu trò chuyện"; khi gọi có 3 nút tròn (tắt micro, kết thúc đỏ, phụ đề) và phụ đề dạng bong bóng; cuối buổi là màn tổng kết (lượt, phút, câu nên sửa, từ mới, gợi ý) |
 | Chat cộng đồng | `/community` (`community.tsx`) | header gọn cố định + nút back tròn; bong bóng gộp theo người gửi (avatar chữ cái, tên ở tin đầu nhóm, giờ ở tin cuối), tin của mình màu navy bên phải; vạch ngày; chạm tin → khay cảm xúc/Trả lời/Xóa; ô nhập dính đáy; ẩn bong bóng trợ lý |
+| Tab Luyện tập | `(tabs)/practice.tsx` | banner vàng đầu trang là lối vào "Tìm Level phù hợp" (khách → đăng nhập); bên dưới là thẻ mềm một cột `PracticeTile` (icon, tên, mô tả, mũi tên; cả thẻ là một vùng bấm) và `ContinueCard` (thẻ vàng + một nút gọn "Luyện tiếp"). Không xếp nút to hay liên kết chữ trong thẻ |
 
 **Nút quay lại:** nằm **góc trên bên trái** thanh tiêu đề: viên thuốc mờ "‹ Tên màn trước" (`HeaderBack`, 44pt). Không đặt nút/liên kết "‹ …" ở giữa trang. Bước "lên một cấp" trong cùng một màn (ví dụ Ngữ pháp: chuyên đề → danh sách) dùng `BackLink` căn trái. Khi không có lịch sử (mở bằng liên kết), nút đưa về tab chính.
 

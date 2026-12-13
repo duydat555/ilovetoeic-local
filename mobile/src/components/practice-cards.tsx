@@ -3,78 +3,121 @@ import { View, Text } from "react-native";
 import { PressableScale as Pressable } from "./motion";
 import { ChevronRight } from "lucide-react-native";
 import { colors, fonts, radius } from "../core/theme";
-import { PrimaryButton } from "./figma-ui";
-export function PracticeEntry({
+import { ActionButton } from "./actions";
+type IconType = React.ComponentType<{ color?: string; size?: number }>;
+/** Soft one-row card: icon tile, title, note, chevron. One tap target, no stacked buttons. */
+export function PracticeTile({
+  icon: Icon,
   title,
   subtitle,
-  action,
   onPress,
-  highlight = false,
+}: {
+  icon: IconType;
+  title: string;
+  subtitle: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${subtitle}`}
+      onPress={onPress}
+      style={{
+        minHeight: 76,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 14,
+        padding: 14,
+        borderRadius: radius.lg,
+        borderCurve: "continuous",
+        backgroundColor: colors.canvas,
+      }}
+    >
+      <View
+        style={{
+          width: 48,
+          height: 48,
+          borderRadius: 14,
+          borderCurve: "continuous",
+          backgroundColor: colors.white,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Icon color={colors.navy} size={24} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text
+          style={{
+            fontFamily: fonts.bold,
+            fontSize: 17,
+            lineHeight: 24,
+            color: colors.navy,
+          }}
+        >
+          {title}
+        </Text>
+        <Text
+          numberOfLines={2}
+          style={{
+            fontFamily: fonts.regular,
+            fontSize: 14,
+            lineHeight: 20,
+            color: colors.textSecondary,
+          }}
+        >
+          {subtitle}
+        </Text>
+      </View>
+      <ChevronRight color={colors.navy} size={20} />
+    </Pressable>
+  );
+}
+/** Yellow "continue where you stopped" card with one compact button. */
+export function ContinueCard({
+  title,
+  subtitle,
+  onPress,
 }: {
   title: string;
   subtitle: string;
-  action: string;
   onPress: () => void;
-  highlight?: boolean;
 }) {
   return (
     <View
       style={{
-        backgroundColor: highlight ? colors.yellow : "#F4F6FA",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        padding: 14,
         borderRadius: radius.lg,
         borderCurve: "continuous",
-        padding: 16,
-        gap: 12,
+        backgroundColor: colors.yellow,
       }}
     >
-      <Text
-        style={{
-          fontFamily: fonts.bold,
-          fontSize: 20,
-          lineHeight: 28,
-          color: colors.navy,
-        }}
-      >
-        {title}
-      </Text>
-      <Text
-        style={{
-          fontFamily: fonts.regular,
-          fontSize: 15,
-          lineHeight: 22,
-          color: colors.textSecondary,
-        }}
-      >
-        {subtitle}
-      </Text>
-      {highlight ? (
-        <PrimaryButton title={action} onPress={onPress} />
-      ) : (
-        <Pressable
-          accessibilityRole="button"
-          onPress={onPress}
-          style={({ pressed }) => ({
-            minHeight: 54,
-            flexDirection: "row",
-            gap: 4,
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: pressed ? 0.7 : 1,
-          })}
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text
+          style={{
+            fontFamily: fonts.bold,
+            fontSize: 17,
+            lineHeight: 24,
+            color: colors.navy,
+          }}
         >
-          <Text
-            style={{
-              fontFamily: fonts.medium,
-              fontSize: 17,
-              lineHeight: 24,
-              color: colors.navy,
-            }}
-          >
-            {action}
-          </Text>
-          <ChevronRight color={colors.navy} size={20} />
-        </Pressable>
-      )}
+          {title}
+        </Text>
+        <Text
+          style={{
+            fontFamily: fonts.regular,
+            fontSize: 14,
+            lineHeight: 20,
+            color: colors.navy,
+          }}
+        >
+          {subtitle}
+        </Text>
+      </View>
+      <ActionButton title="Luyện tiếp" variant="primary" onPress={onPress} />
     </View>
   );
 }

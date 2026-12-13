@@ -2,9 +2,10 @@ import React from "react";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { TabScreen, Block, Banner } from "../../components/dash";
-import { PracticeEntry } from "../../components/practice-cards";
+import { ContinueCard, PracticeTile } from "../../components/practice-cards";
+import { BookOpenCheck, Headphones, Layers } from "lucide-react-native";
+import { CardList } from "../../components/detail";
 import { BoneyardSkeleton, Copy, ErrorState } from "../../components/ui";
-import { TextButton } from "../../components/figma-ui";
 import { useSession } from "../../core/session";
 import { useFeatureFlags } from "../../core/features";
 import { practiceProgress } from "../../services/practice-progress";
@@ -34,13 +35,13 @@ export default function Practice() {
       subtitle="Tiến bộ từng ngày, theo nhịp của bạn"
       avatarUri={user?.avatar}
     >
-      {(flags.allowed("listening") || !user) && (
+      {(flags.allowed("mock_test") || !user) && (
         <Banner
           variant="listening"
-          line1="Nghe chép mỗi ngày,"
-          line2="quen tai trước kỳ thi"
-          action="Luyện nghe"
-          onPress={() => router.push(user ? "/listening" : "/login")}
+          line1="Chưa biết nên bắt đầu"
+          line2="từ Level nào?"
+          action="Tìm Level phù hợp"
+          onPress={() => router.push(user ? "/placement" : "/login")}
         />
       )}
       <Block>
@@ -53,54 +54,48 @@ export default function Practice() {
           />
         ) : (
           <>
-            {flags.allowed("mock_test") && (
-              <>
-                {recent && (
-                  <PracticeEntry
-                    highlight
-                    title={`Part ${recent.part} · Level ${recent.level}`}
-                    subtitle={`Lần gần nhất: ${Math.round(recent.accuracyRate)}% đúng · ${recent.correctAnswers}/${recent.totalQuestions} câu`}
-                    action="Luyện thêm lượt mới"
-                    onPress={() =>
-                      router.push({
-                        pathname: "/practice-runner",
-                        params: { part: recent.part, level: recent.level },
-                      })
-                    }
-                  />
-                )}
-                <PracticeEntry
+            <CardList>
+              {flags.allowed("mock_test") && recent && (
+                <ContinueCard
+                  title={`Part ${recent.part} · Level ${recent.level}`}
+                  subtitle={`Lần gần nhất: ${Math.round(recent.accuracyRate)}% đúng · ${recent.correctAnswers}/${recent.totalQuestions} câu`}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/practice-runner",
+                      params: { part: recent.part, level: recent.level },
+                    })
+                  }
+                />
+              )}
+              {flags.allowed("mock_test") && (
+                <PracticeTile
+                  icon={Layers}
                   title="Luyện theo Level"
                   subtitle={
                     stats.data?.average_level != null
                       ? `Trung bình ${stats.data.average_level.toFixed(1).replace(".", ",")} · ${stats.data.parts.length} Part đã đạt`
                       : "7 Part · 5 mức độ, từ cơ bản đến nâng cao"
                   }
-                  action="Chọn Part và Level"
                   onPress={() => router.push("/practice-levels")}
                 />
-                <TextButton
-                  title="Tìm Level phù hợp với bạn"
-                  onPress={() => router.push("/placement")}
+              )}
+              {flags.allowed("grammar") && (
+                <PracticeTile
+                  icon={BookOpenCheck}
+                  title="Ngữ pháp"
+                  subtitle="Luyện theo chuyên đề, kho đề hoặc độ khó"
+                  onPress={() => router.push("/grammar")}
                 />
-              </>
-            )}
-            {flags.allowed("grammar") && (
-              <PracticeEntry
-                title="Ngữ pháp"
-                subtitle="Luyện theo chuyên đề, kho đề hoặc độ khó"
-                action="Chọn chuyên đề"
-                onPress={() => router.push("/grammar")}
-              />
-            )}
-            {flags.allowed("listening") && (
-              <PracticeEntry
-                title="Luyện nghe"
-                subtitle="Nghe chép, luyện từ và nói theo câu mẫu"
-                action="Chọn bài nghe"
-                onPress={() => router.push("/listening")}
-              />
-            )}
+              )}
+              {flags.allowed("listening") && (
+                <PracticeTile
+                  icon={Headphones}
+                  title="Luyện nghe"
+                  subtitle="Nghe chép, luyện từ và nói theo câu mẫu"
+                  onPress={() => router.push("/listening")}
+                />
+              )}
+            </CardList>
             {!user && (
               <Copy muted>Đăng nhập để theo dõi tiến độ học của bạn.</Copy>
             )}

@@ -4,7 +4,14 @@ import { colors } from "../../core/theme";
 export default function Tabs() {
   const flags = useFeatureFlags();
   return (
-    <NativeTabs tintColor={colors.navy} labelStyle={{ fontSize: 10 }}>
+    <NativeTabs
+      tintColor={colors.navy}
+      iconColor={{ default: colors.textSecondary, selected: colors.navy }}
+      backgroundColor={colors.white}
+      indicatorColor="#E3E8F4"
+      labelVisibilityMode="labeled"
+      labelStyle={{ fontSize: 11 }}
+    >
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Icon
           sf={{ default: "house", selected: "house.fill" }}

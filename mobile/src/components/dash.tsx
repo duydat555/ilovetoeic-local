@@ -768,21 +768,17 @@ export function ProgressCard({
   note: string;
   onPress?: () => void;
 }) {
-  return (
-    <Pressable
-      accessibilityRole={onPress ? "button" : undefined}
-      disabled={!onPress}
-      onPress={onPress}
-      style={{
-        width: 168,
-        height: 160,
-        padding: 16,
-        gap: 10,
-        borderRadius: 20,
-        borderCurve: "continuous",
-        backgroundColor: toneBg[tone],
-      }}
-    >
+  const cardStyle = {
+    width: 168,
+    height: 160,
+    padding: 16,
+    gap: 10,
+    borderRadius: 20,
+    borderCurve: "continuous" as const,
+    backgroundColor: toneBg[tone],
+  };
+  const body = (
+    <>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <View
           style={{
@@ -832,7 +828,14 @@ export function ProgressCard({
       >
         {note}
       </Text>
+    </>
+  );
+  return onPress ? (
+    <Pressable accessibilityRole="button" onPress={onPress} style={cardStyle}>
+      {body}
     </Pressable>
+  ) : (
+    <View style={cardStyle}>{body}</View>
   );
 }
 

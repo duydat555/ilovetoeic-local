@@ -19,6 +19,7 @@ const TAB_PATHS = new Set([
 /** Screens where a floating button would get in the way (or is the chat itself). */
 const HIDDEN = [
   "/assistant",
+  "/community",
   "/voice-conversation",
   "/exam",
   "/practice-runner",

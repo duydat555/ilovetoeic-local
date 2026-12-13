@@ -40,6 +40,7 @@ Tài liệu này ghi lại **ngôn ngữ thiết kế** của app học viên đ
 | Trang chi tiết/biểu mẫu | `Detail` (`components/detail.tsx`) | dùng tiêu đề native của Stack (nút back native); tự xử lý bàn phím, đăng nhập, cờ tính năng |
 | Sheet | route `formSheet` trong `_layout.tsx` | có thanh kéo, các mốc 0.4–1; Android tự thành modal |
 | Chat | `/assistant` (formSheet 0.85/1) | mở từ bong bóng nổi |
+| Chat cộng đồng | `/community` (`community.tsx`) | header gọn cố định + nút back tròn; bong bóng gộp theo người gửi (avatar chữ cái, tên ở tin đầu nhóm, giờ ở tin cuối), tin của mình màu navy bên phải; vạch ngày; chạm tin → khay cảm xúc/Trả lời/Xóa; ô nhập dính đáy; ẩn bong bóng trợ lý |
 
 **Nút quay lại:** nằm **góc trên bên trái** thanh tiêu đề: viên thuốc mờ "‹ Tên màn trước" (`HeaderBack`, 44pt). Không đặt nút/liên kết "‹ …" ở giữa trang. Bước "lên một cấp" trong cùng một màn (ví dụ Ngữ pháp: chuyên đề → danh sách) dùng `BackLink` căn trái. Khi không có lịch sử (mở bằng liên kết), nút đưa về tab chính.
 

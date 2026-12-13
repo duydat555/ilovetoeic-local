@@ -29,6 +29,9 @@ jest.mock("../src/core/session", () => ({
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: () => true },
 }));
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 
 class FakeSocket {
   static last: FakeSocket | null = null;
@@ -153,4 +156,14 @@ it("toggles a reaction from the six quick emojis", async () => {
   expect(
     await screen.findByRole("button", { name: "❤️ 1, bạn đã thả" }),
   ).toBeTruthy();
+});
+
+it("replies to a message from the action tray and can cancel", async () => {
+  mockApi.mockResolvedValue({ data: [msg("1", "Hello")] });
+  await view();
+  await fireEvent.press(await screen.findByText("Hello"));
+  await fireEvent.press(screen.getByRole("button", { name: "Trả lời" }));
+  expect(await screen.findByText("Trả lời Lan")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Hủy trả lời" }));
+  expect(screen.queryByText("Trả lời Lan")).toBeNull();
 });

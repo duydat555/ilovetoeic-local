@@ -4,10 +4,20 @@ import {
   AppState,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { router } from "expo-router";
+import {
+  ChevronLeft,
+  Reply,
+  SendHorizontal,
+  Trash2,
+  X,
+} from "lucide-react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PressableScale as Pressable } from "../components/motion";
 import {
   useQuery,
@@ -17,11 +27,11 @@ import {
 } from "@tanstack/react-query";
 import { json } from "../components/detail";
 import { Notice } from "../components/auth";
-import { PageScreen, StateBlock } from "../components/sheet-ui";
+import { StateBlock } from "../components/sheet-ui";
 import { tint } from "../components/dash";
 import { API_URL, api, errorMessage } from "../core/api";
 import { useSession } from "../core/session";
-import { colors, fonts, radius } from "../core/theme";
+import { colors, fonts } from "../core/theme";
 
 type Reaction = { emoji: string; count: number; userReacted: boolean };
 type Message = {
@@ -160,7 +170,57 @@ function useCommunitySocket(
   return enabled && active && connected;
 }
 
-/** Figma O-21..O-24: community chat with own/other bubbles and a composer. */
+const AVATAR_TINTS = [
+  tint.blue,
+  tint.yellowSoft,
+  tint.green,
+  "#F3E8FF",
+  "#FFE8E3",
+];
+const avatarTint = (name: string) =>
+  AVATAR_TINTS[
+    [...name].reduce((n, c) => n + c.charCodeAt(0), 0) % AVATAR_TINTS.length
+  ];
+const initial = (name: string) => (name.trim()[0] ?? "?").toUpperCase();
+const dayKey = (iso: string) => new Date(iso).toDateString();
+const dayLabel = (iso: string) => {
+  const d = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(today.getTime() - 86_400_000);
+  if (d.toDateString() === today.toDateString()) return "Hôm nay";
+  if (d.toDateString() === yesterday.toDateString()) return "Hôm qua";
+  return d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+};
+/** Messages from one person within 5 minutes read as a single group. */
+const sameGroup = (a: Message | undefined, b: Message | undefined) =>
+  !!a &&
+  !!b &&
+  a.userId === b.userId &&
+  dayKey(a.createdAt) === dayKey(b.createdAt) &&
+  Math.abs(+new Date(b.createdAt) - +new Date(a.createdAt)) < 5 * 60_000;
+
+function Avatar({ name }: { name: string }) {
+  return (
+    <View
+      style={{
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: avatarTint(name),
+      }}
+    >
+      <Text
+        style={{ fontFamily: fonts.bold, fontSize: 14, color: colors.navy }}
+      >
+        {initial(name)}
+      </Text>
+    </View>
+  );
+}
+
+/** Community chat: pinned header, grouped bubbles with avatars, docked composer. */
 export default function Community() {
   const { user } = useSession();
   const queryClient = useQueryClient();
@@ -251,19 +311,102 @@ export default function Community() {
     [react],
   );
 
+  const insets = useSafeAreaInsets();
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const lastId = messages[messages.length - 1]?.id;
+  useEffect(() => {
+    if (lastId)
+      setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 60);
+  }, [lastId]);
+  const canSend = !send.isPending && !!text.trim();
+  const status = q.isError
+    ? "Mất kết nối"
+    : live
+      ? "Đang trực tuyến"
+      : "Trao đổi cùng bạn học";
+
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: "white" }}
+      style={{ flex: 1, backgroundColor: colors.canvas }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <PageScreen
-        title="Cộng đồng"
-        subtitle={
-          q.isError
-            ? "Mất kết nối"
-            : live
-              ? "Đang trò chuyện trực tiếp"
-              : "Trao đổi cùng bạn học"
+      <View
+        style={{
+          paddingTop: insets.top + 8,
+          paddingBottom: 14,
+          paddingHorizontal: 12,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          experimental_backgroundImage: `linear-gradient(to right, ${colors.hero}, ${tint.heroEnd})`,
+          backgroundColor: colors.hero,
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại"
+          onPress={() =>
+            router.canGoBack()
+              ? router.back()
+              : router.replace("/(tabs)" as never)
+          }
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 22,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: "rgba(255,255,255,0.16)",
+          }}
+        >
+          <ChevronLeft color="white" size={24} />
+        </Pressable>
+        <View style={{ flex: 1 }}>
+          <Text
+            accessibilityRole="header"
+            style={{
+              fontFamily: fonts.bold,
+              fontSize: 20,
+              lineHeight: 26,
+              color: "white",
+            }}
+          >
+            Cộng đồng
+          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <View
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: 4,
+                backgroundColor: q.isError
+                  ? colors.red
+                  : live
+                    ? "#34D399"
+                    : "#94A3B8",
+              }}
+            />
+            <Text
+              style={{
+                fontFamily: fonts.regular,
+                fontSize: 13,
+                color: "#DDE5F2",
+              }}
+            >
+              {status}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      <ScrollView
+        ref={scroller}
+        style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        contentContainerStyle={{ padding: 12, paddingBottom: 16, flexGrow: 1 }}
+        onContentSizeChange={() =>
+          scroller.current?.scrollToEnd({ animated: false })
         }
       >
         {!user && (
@@ -286,65 +429,147 @@ export default function Community() {
             message="Bắt đầu một lời chào với bạn học nhé."
           />
         )}
-        <View style={{ gap: 16 }}>
-          {messages.map((m) => {
-            const mine = m.userId === user?.id;
-            const reactions = (m.reactions ?? []).filter((r) => r.count > 0);
-            return (
-              <View
-                key={m.id}
-                style={{ alignItems: mine ? "flex-end" : "flex-start" }}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityHint="Chạm để thả cảm xúc, trả lời hoặc xóa"
-                  onPress={() => setOpen(open === m.id ? null : m.id)}
+        {messages.map((m, i) => {
+          const prev = messages[i - 1];
+          const next = messages[i + 1];
+          const mine = m.userId === user?.id;
+          const first = !sameGroup(prev, m);
+          const last = !sameGroup(m, next);
+          const newDay =
+            !prev || dayKey(prev.createdAt) !== dayKey(m.createdAt);
+          const reactions = (m.reactions ?? []).filter((r) => r.count > 0);
+          return (
+            <View key={m.id}>
+              {newDay && (
+                <Text
                   style={{
-                    maxWidth: "88%",
-                    padding: 16,
-                    gap: 8,
-                    borderRadius: 20,
-                    borderCurve: "continuous",
-                    backgroundColor: mine ? tint.blue : tint.card,
+                    alignSelf: "center",
+                    marginVertical: 12,
+                    paddingHorizontal: 12,
+                    paddingVertical: 4,
+                    borderRadius: 12,
+                    overflow: "hidden",
+                    backgroundColor: tint.track,
+                    fontFamily: fonts.medium,
+                    fontSize: 12,
+                    color: colors.textSecondary,
                   }}
                 >
-                  <Text style={st.meta}>{mine ? "Bạn" : m.userName}</Text>
-                  {m.replyTo && (
-                    <Text numberOfLines={2} style={st.meta}>
-                      ↩ {m.replyTo.userName}: {m.replyTo.content}
-                    </Text>
-                  )}
-                  <Text style={st.body}>{m.content}</Text>
-                  <Text style={st.meta}>{time(m.createdAt)}</Text>
-                </Pressable>
-                {reactions.length > 0 && (
-                  <View style={st.pills}>
-                    {reactions.map((r) => (
-                      <Pressable
-                        key={r.emoji}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${r.emoji} ${r.count}${r.userReacted ? ", bạn đã thả" : ""}`}
-                        accessibilityState={{ selected: r.userReacted }}
-                        disabled={!user}
-                        onPress={() => toggle(m.id, r.emoji)}
-                        style={[
-                          st.pill,
-                          r.userReacted && {
-                            backgroundColor: tint.yellowSoft,
-                            borderColor: colors.yellow,
-                          },
-                        ]}
-                      >
-                        <Text style={st.pillText}>
-                          {r.emoji} {r.count}
-                        </Text>
-                      </Pressable>
-                    ))}
+                  {dayLabel(m.createdAt)}
+                </Text>
+              )}
+              <View
+                style={{
+                  marginTop: first && !newDay ? 14 : 3,
+                  flexDirection: mine ? "row-reverse" : "row",
+                  alignItems: "flex-end",
+                  gap: 8,
+                }}
+              >
+                {!mine && (
+                  <View style={{ width: 32 }}>
+                    {last && <Avatar name={m.userName} />}
                   </View>
                 )}
-                {open === m.id && !!user && (
-                  <View style={{ gap: 6, paddingTop: 6 }}>
-                    <View style={st.pills}>
+                <View
+                  style={{
+                    maxWidth: "80%",
+                    alignItems: mine ? "flex-end" : "flex-start",
+                  }}
+                >
+                  {!mine && first && (
+                    <Text style={[st.meta, { marginLeft: 4, marginBottom: 3 }]}>
+                      {m.userName}
+                    </Text>
+                  )}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityHint="Chạm để thả cảm xúc, trả lời hoặc xóa"
+                    onPress={() => setOpen(open === m.id ? null : m.id)}
+                    style={{
+                      paddingHorizontal: 14,
+                      paddingVertical: 10,
+                      gap: 6,
+                      borderRadius: 20,
+                      borderCurve: "continuous",
+                      borderBottomRightRadius: mine && last ? 6 : 20,
+                      borderBottomLeftRadius: !mine && last ? 6 : 20,
+                      backgroundColor: mine ? colors.navy : "white",
+                      borderWidth: mine ? 0 : 1,
+                      borderColor: colors.line,
+                    }}
+                  >
+                    {m.replyTo && (
+                      <View
+                        style={{
+                          paddingLeft: 8,
+                          borderLeftWidth: 3,
+                          borderLeftColor: colors.yellow,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: fonts.medium,
+                            fontSize: 12,
+                            color: mine ? "#DDE5F2" : colors.textSecondary,
+                          }}
+                        >
+                          {m.replyTo.userName}
+                        </Text>
+                        <Text
+                          numberOfLines={2}
+                          style={{
+                            fontFamily: fonts.regular,
+                            fontSize: 13,
+                            color: mine ? "#DDE5F2" : colors.textSecondary,
+                          }}
+                        >
+                          {m.replyTo.content}
+                        </Text>
+                      </View>
+                    )}
+                    <Text style={[st.body, mine && { color: "white" }]}>
+                      {m.content}
+                    </Text>
+                  </Pressable>
+                  {reactions.length > 0 && (
+                    <View style={[st.pills, { marginTop: -8, paddingTop: 0 }]}>
+                      {reactions.map((r) => (
+                        <Pressable
+                          key={r.emoji}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${r.emoji} ${r.count}${r.userReacted ? ", bạn đã thả" : ""}`}
+                          accessibilityState={{ selected: r.userReacted }}
+                          disabled={!user}
+                          hitSlop={8}
+                          onPress={() => toggle(m.id, r.emoji)}
+                          style={[
+                            st.pill,
+                            r.userReacted && {
+                              backgroundColor: tint.yellowSoft,
+                              borderColor: colors.yellow,
+                            },
+                          ]}
+                        >
+                          <Text style={st.pillText}>
+                            {r.emoji} {r.count}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
+                  {last && (
+                    <Text
+                      style={[
+                        st.meta,
+                        { marginTop: 3, marginHorizontal: 4, fontSize: 12 },
+                      ]}
+                    >
+                      {time(m.createdAt)}
+                    </Text>
+                  )}
+                  {open === m.id && !!user && (
+                    <View style={st.tray}>
                       {EMOJIS.map((emoji) => (
                         <Pressable
                           key={emoji}
@@ -353,22 +578,25 @@ export default function Community() {
                           onPress={() => toggle(m.id, emoji)}
                           style={st.emoji}
                         >
-                          <Text style={{ fontSize: 20 }}>{emoji}</Text>
+                          <Text style={{ fontSize: 22 }}>{emoji}</Text>
                         </Pressable>
                       ))}
-                    </View>
-                    <View style={{ flexDirection: "row", gap: 16 }}>
-                      <Link
-                        label="Trả lời"
+                      <View style={st.divider} />
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Trả lời"
                         onPress={() => {
                           setReply(m);
                           setOpen(null);
                         }}
-                      />
+                        style={st.emoji}
+                      >
+                        <Reply color={colors.navy} size={20} />
+                      </Pressable>
                       {mine && (
-                        <Link
-                          label="Xóa"
-                          danger
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Xóa"
                           onPress={() =>
                             Alert.alert("Xóa tin nhắn?", m.content, [
                               { text: "Giữ lại", style: "cancel" },
@@ -379,112 +607,121 @@ export default function Community() {
                               },
                             ])
                           }
-                        />
+                          style={st.emoji}
+                        >
+                          <Trash2 color={colors.red} size={20} />
+                        </Pressable>
                       )}
                     </View>
-                  </View>
-                )}
+                  )}
+                </View>
               </View>
-            );
-          })}
-        </View>
+            </View>
+          );
+        })}
+      </ScrollView>
 
-        {!!user && (
-          <View style={{ gap: 8 }}>
-            {reply && (
-              <Pressable
-                onPress={() => setReply(null)}
-                accessibilityRole="button"
+      {!!user && (
+        <View
+          style={{
+            paddingHorizontal: 12,
+            paddingTop: 8,
+            paddingBottom: Math.max(insets.bottom, 8),
+            gap: 8,
+            backgroundColor: "white",
+            borderTopWidth: 1,
+            borderTopColor: colors.line,
+          }}
+        >
+          {reply && (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                paddingLeft: 12,
+                borderRadius: 14,
+                backgroundColor: tint.blue,
+              }}
+            >
+              <View
                 style={{
-                  minHeight: 44,
-                  justifyContent: "center",
-                  padding: 12,
-                  borderRadius: 14,
-                  backgroundColor: tint.blue,
+                  flex: 1,
+                  borderLeftWidth: 3,
+                  borderLeftColor: colors.yellow,
+                  paddingLeft: 8,
+                  paddingVertical: 6,
                 }}
               >
                 <Text
-                  numberOfLines={1}
-                  style={[st.meta, { color: colors.navy }]}
+                  style={[
+                    st.meta,
+                    { fontFamily: fonts.medium, color: colors.navy },
+                  ]}
                 >
-                  Đang trả lời {reply.userName}: {reply.content} · Chạm để hủy
+                  Trả lời {reply.userName}
                 </Text>
-              </Pressable>
-            )}
-            {send.error && (
-              <Notice tone="error">{errorMessage(send.error)}</Notice>
-            )}
-            <View
-              style={{ flexDirection: "row", gap: 12, alignItems: "flex-end" }}
-            >
-              <TextInput
-                accessibilityLabel="Nhập tin nhắn"
-                value={text}
-                onChangeText={setText}
-                placeholder="Nhập tin nhắn"
-                placeholderTextColor={colors.textSecondary}
-                multiline
-                maxLength={1000}
-                style={st.input}
-              />
+                <Text numberOfLines={1} style={st.meta}>
+                  {reply.content}
+                </Text>
+              </View>
               <Pressable
                 accessibilityRole="button"
-                disabled={send.isPending || !text.trim()}
-                onPress={() => send.mutate()}
+                accessibilityLabel="Hủy trả lời"
+                onPress={() => setReply(null)}
                 style={{
-                  height: 52,
-                  paddingHorizontal: 22,
-                  borderRadius: radius.lg,
-                  backgroundColor: colors.navy,
+                  width: 44,
+                  height: 44,
                   alignItems: "center",
                   justifyContent: "center",
-                  opacity: send.isPending || !text.trim() ? 0.45 : 1,
                 }}
               >
-                <Text
-                  style={{
-                    fontFamily: fonts.medium,
-                    fontSize: 17,
-                    color: "white",
-                  }}
-                >
-                  Gửi
-                </Text>
+                <X color={colors.navy} size={20} />
               </Pressable>
             </View>
-            <Text style={st.meta}>{text.length}/1000 ký tự</Text>
+          )}
+          {send.error && (
+            <Notice tone="error">{errorMessage(send.error)}</Notice>
+          )}
+          <View
+            style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}
+          >
+            <TextInput
+              accessibilityLabel="Nhập tin nhắn"
+              value={text}
+              onChangeText={setText}
+              placeholder="Nhập tin nhắn"
+              placeholderTextColor={colors.textSecondary}
+              multiline
+              maxLength={1000}
+              style={st.input}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Gửi"
+              disabled={!canSend}
+              onPress={() => send.mutate()}
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 22,
+                backgroundColor: colors.navy,
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: canSend ? 1 : 0.4,
+              }}
+            >
+              <SendHorizontal color="white" size={20} />
+            </Pressable>
           </View>
-        )}
-      </PageScreen>
+          {text.length > 800 && (
+            <Text style={[st.meta, { textAlign: "right" }]}>
+              {text.length}/1000 ký tự
+            </Text>
+          )}
+        </View>
+      )}
     </KeyboardAvoidingView>
-  );
-}
-
-function Link({
-  label,
-  onPress,
-  danger,
-}: {
-  label: string;
-  onPress: () => void;
-  danger?: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 6 }}
-    >
-      <Text
-        style={{
-          fontFamily: fonts.medium,
-          fontSize: 15,
-          color: danger ? colors.red : colors.navy,
-        }}
-      >
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -496,49 +733,62 @@ const st = {
   },
   body: {
     fontFamily: fonts.regular,
-    fontSize: 17,
-    lineHeight: 24,
+    fontSize: 16,
+    lineHeight: 22,
     color: colors.navy,
   },
   pills: {
     flexDirection: "row" as const,
     flexWrap: "wrap" as const,
-    gap: 6,
+    gap: 4,
     paddingTop: 6,
   },
   pill: {
-    minHeight: 44,
-    minWidth: 44,
-    paddingHorizontal: 10,
+    minHeight: 28,
+    paddingHorizontal: 8,
     justifyContent: "center" as const,
     alignItems: "center" as const,
-    borderRadius: 22,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: "white",
   },
-  pillText: { fontFamily: fonts.medium, fontSize: 14, color: colors.navy },
+  pillText: { fontFamily: fonts.medium, fontSize: 13, color: colors.navy },
+  tray: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    flexWrap: "wrap" as const,
+    marginTop: 6,
+    padding: 4,
+    borderRadius: 26,
+    backgroundColor: "white",
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  divider: {
+    width: 1,
+    height: 24,
+    marginHorizontal: 4,
+    backgroundColor: colors.line,
+  },
   emoji: {
     width: 44,
     height: 44,
     borderRadius: 22,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    backgroundColor: tint.card,
   },
   input: {
     flex: 1,
-    minHeight: 52,
+    minHeight: 44,
     maxHeight: 120,
     paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 14,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
+    paddingTop: 11,
+    paddingBottom: 11,
+    borderRadius: 22,
     backgroundColor: tint.card,
     fontFamily: fonts.regular,
-    fontSize: 17,
+    fontSize: 16,
     color: colors.navy,
   },
 };

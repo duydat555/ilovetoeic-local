@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Alert, FlatList, View } from "react-native";
+import { Alert, FlatList, Text, View } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -11,7 +11,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react-native";
-import { TabScreen, ListGroup } from "../components/dash";
+import { TabScreen } from "../components/dash";
 import {
   ActionButton,
   ActionMenu,
@@ -20,7 +20,9 @@ import {
   SelectField,
 } from "../components/actions";
 import { Segmented, PickRow, StateBlock } from "../components/sheet-ui";
+import { GrammarCard } from "../components/grammar-cards";
 import { PrimaryButton } from "../components/figma-ui";
+import { colors, fonts } from "../core/theme";
 import { Copy, ErrorState, BoneyardSkeleton } from "../components/ui";
 import {
   BATCH_DELETE_LIMIT,
@@ -392,37 +394,61 @@ export default function Notebook() {
                     </>
                   ) : (
                     <>
-                      <PrimaryButton
-                        title="Tạo chủ đề"
-                        onPress={() => router.push("/vocabulary-topic")}
-                      />
-                      <ListGroup
-                        items={(topics.data ?? []).map((t) => ({
-                          icon: FolderOpen,
-                          title: t.name,
-                          detail: `${topicWords(t, q.data ?? []).length} từ · ${t.description || "Chủ đề cá nhân"}`,
-                          onPress: () =>
-                            router.push({
-                              pathname: "/vocabulary-notebook",
-                              params: { topicId: t.id },
-                            }),
-                        }))}
-                      />
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: fonts.bold,
+                            fontSize: 18,
+                            lineHeight: 26,
+                            color: colors.navy,
+                          }}
+                        >
+                          {topics.data?.length
+                            ? `${topics.data.length} chủ đề của bạn`
+                            : "Chủ đề của bạn"}
+                        </Text>
+                        <ActionButton
+                          title="Tạo chủ đề"
+                          icon={Plus}
+                          variant="primary"
+                          onPress={() => router.push("/vocabulary-topic")}
+                        />
+                      </View>
+                      <View style={{ gap: 8 }}>
+                        {(topics.data ?? []).map((t, i) => (
+                          <GrammarCard
+                            key={t.id}
+                            index={i}
+                            icon={FolderOpen}
+                            title={t.name}
+                            note={t.description || undefined}
+                            count={`${topicWords(t, q.data ?? []).length} từ`}
+                            onPress={() =>
+                              router.push({
+                                pathname: "/vocabulary-notebook",
+                                params: { topicId: t.id },
+                              })
+                            }
+                          />
+                        ))}
+                      </View>
                       {!topics.data?.length && (
                         <StateBlock
                           kind="empty"
                           message="Tạo chủ đề đầu tiên để sắp xếp từ của bạn."
                         />
                       )}
-                      <ListGroup
-                        items={[
-                          {
-                            icon: BookOpen,
-                            title: "Thư viện từ vựng",
-                            detail: "Khám phá bộ từ có sẵn",
-                            onPress: () => router.push("/vocabulary-library"),
-                          },
-                        ]}
+                      <GrammarCard
+                        icon={BookOpen}
+                        title="Thư viện từ vựng"
+                        note="Khám phá bộ từ có sẵn"
+                        onPress={() => router.push("/vocabulary-library")}
                       />
                     </>
                   )}

@@ -73,6 +73,7 @@ describe("AssistantBubble", () => {
     "/arena-match",
     "/voice-conversation",
     "/listening-lesson",
+    "/word",
     "/login",
     "/welcome",
   ])("stays out of the way on %s", async (path) => {

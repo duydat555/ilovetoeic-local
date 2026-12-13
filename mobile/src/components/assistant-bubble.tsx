@@ -21,6 +21,7 @@ const HIDDEN = [
   "/assistant",
   "/community",
   "/listening-lesson",
+  "/word",
   "/voice-conversation",
   "/exam",
   "/practice-runner",

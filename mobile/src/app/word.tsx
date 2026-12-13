@@ -1,14 +1,31 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Text, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
+import { router, Stack, useLocalSearchParams, usePathname } from "expo-router";
+import {
+  BookSearch,
+  ChevronDown,
+  ChevronUp,
+  Info,
+  Trash2,
+  Volume2,
+} from "lucide-react-native";
 import { uuid } from "expo";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Detail, LoadState, Field, Chips } from "../components/detail";
+import { Detail, LoadState, Field } from "../components/detail";
+import { HeaderBack, tint } from "../components/dash";
+import { PressableScale as Pressable } from "../components/motion";
 import { Segmented } from "../components/sheet-ui";
-import { ActionButton } from "../components/actions";
-import { Copy, Button } from "../components/ui";
+import { ActionButton, ActionRow } from "../components/actions";
+import { Copy } from "../components/ui";
 import { ToggleRow } from "../components/toggle";
-import { colors, fonts } from "../core/theme";
+import { colors, fonts, radius } from "../core/theme";
 import {
   DEFAULT_TOPIC,
   findExisting,
@@ -27,6 +44,7 @@ import {
 } from "../services/pronunciation";
 import { api, errorMessage } from "../core/api";
 import { useSession } from "../core/session";
+import { useFeatureFlags, featureForPath } from "../core/features";
 export default function Word() {
   const { id, word, meaning } = useLocalSearchParams<{
     id?: string;
@@ -39,18 +57,73 @@ export default function Word() {
     queryFn: getWords,
     enabled: !!user,
   });
+  const { ready } = useSession();
+  const flags = useFeatureFlags();
+  const feature = featureForPath(usePathname());
+  const title = id ? "Chi tiết từ vựng" : "Thêm từ mới";
+  const open =
+    ready &&
+    !!user &&
+    !(feature && (flags.loading || !!flags.error || !flags.allowed(feature)));
+  // Not signed in / feature closed: the shared gate explains it.
+  if (!open) return <Detail title={title} auth />;
   return (
-    <Detail title={id ? "Chi tiết từ vựng" : "Thêm từ mới"} auth>
-      {id ? (
-        <LoadState query={q} empty={!q.data?.some((w) => w.id === id)}>
-          {q.data?.find((w) => w.id === id) && (
-            <WordForm initial={q.data.find((w) => w.id === id)!} />
-          )}
-        </LoadState>
-      ) : (
-        <NewWord word={word} meaning={meaning} />
-      )}
-    </Detail>
+    <View style={{ flex: 1, backgroundColor: "white" }}>
+      <Stack.Screen options={{ headerShown: false, statusBarStyle: "light" }} />
+      <View
+        style={{
+          height: 192,
+          paddingHorizontal: 20,
+          paddingTop: 56,
+          experimental_backgroundImage: `linear-gradient(to right, ${colors.hero}, ${tint.heroEnd})`,
+          backgroundColor: colors.hero,
+        }}
+      >
+        <HeaderBack label="Từ vựng" fallback="/(tabs)/vocabulary" />
+        <Text
+          accessibilityRole="header"
+          style={{
+            marginTop: 4,
+            fontFamily: fonts.bold,
+            fontSize: 26,
+            lineHeight: 34,
+            color: "white",
+          }}
+        >
+          {title}
+        </Text>
+        <Text
+          style={{
+            fontFamily: fonts.regular,
+            fontSize: 14,
+            color: "#DDE5F2",
+          }}
+        >
+          {id ? "Sửa nghĩa, ví dụ và ghi chú" : "Lưu vào Sổ tay của bạn"}
+        </Text>
+      </View>
+      <View
+        style={{
+          flex: 1,
+          marginTop: -32,
+          backgroundColor: "white",
+          borderTopLeftRadius: radius.sheet,
+          borderTopRightRadius: radius.sheet,
+          borderCurve: "continuous",
+          overflow: "hidden",
+        }}
+      >
+        {id ? (
+          <LoadState query={q} empty={!q.data?.some((w) => w.id === id)}>
+            {q.data?.find((w) => w.id === id) && (
+              <WordForm initial={q.data.find((w) => w.id === id)!} />
+            )}
+          </LoadState>
+        ) : (
+          <NewWord word={word} meaning={meaning} />
+        )}
+      </View>
+    </View>
   );
 }
 function NewWord({
@@ -146,52 +219,69 @@ export function WordForm({
       router.back();
     },
   });
+  const hasExample = !!(value.exampleEn || value.exampleVi);
+  const canSave =
+    !save.isPending &&
+    !!value.word.trim() &&
+    !!value.meaningVi.trim() &&
+    !(isNew && !!user && notebook.isPending);
   return (
-    <View style={{ gap: 14 }}>
-      <Group title="Từ vựng">
-        <Field
-          compact
-          label="Từ tiếng Anh"
-          value={value.word}
-          maxLength={100}
-          autoCapitalize="none"
-          autoCorrect={false}
-          editable={isNew}
-          onChangeText={(word) => {
-            setNotice("");
-            setValue({ ...value, word });
+    <AndroidAvoiding>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{
+          padding: 20,
+          paddingTop: 24,
+          paddingBottom: 24,
+          gap: 16,
+        }}
+      >
+        <View
+          style={{
+            gap: 12,
+            padding: 16,
+            borderRadius: radius.lg,
+            borderCurve: "continuous",
+            backgroundColor: colors.blue,
           }}
-        />
-        {!isNew && (
-          <Copy small muted>
-            Muốn đổi cách viết, hãy thêm từ mới rồi xóa từ này.
-          </Copy>
-        )}
-        {!!duplicate && (
-          <Copy small muted>
-            Từ này đã có trong sổ tay. Khi lưu, nội dung mới được cập nhật vào
-            từ có sẵn; trạng thái đã nhớ, ghi chú và chủ đề của bạn vẫn giữ
-            nguyên.
-          </Copy>
-        )}
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          {isNew && (
-            <View style={{ flex: 1 }}>
-              <Button
+        >
+          <Field
+            label="Từ tiếng Anh"
+            value={value.word}
+            maxLength={100}
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={isNew}
+            placeholder="Ví dụ: negotiate"
+            style={{
+              fontFamily: fonts.bold,
+              fontSize: 22,
+              minHeight: 56,
+              backgroundColor: colors.white,
+            }}
+            onChangeText={(word) => {
+              setNotice("");
+              setValue({ ...value, word });
+            }}
+          />
+          <ActionRow>
+            {isNew && (
+              <ActionButton
                 title={autofill.isPending ? "Đang tra…" : "Tự điền"}
-                secondary
+                icon={BookSearch}
+                variant="primary"
                 disabled={autofill.isPending || !value.word.trim()}
                 onPress={() => {
                   setNotice("");
                   autofill.mutate();
                 }}
               />
-            </View>
-          )}
-          <View style={{ flex: 1 }}>
-            <Button
+            )}
+            <ActionButton
               title="Nghe phát âm"
-              secondary
+              icon={Volume2}
               disabled={!value.word.trim()}
               onPress={() =>
                 playPronunciation(value, accent, () =>
@@ -199,154 +289,318 @@ export function WordForm({
                 )
               }
             />
-          </View>
-        </View>
-        {autofill.error && (
-          <Copy small>{lookupError(autofill.error, errorMessage)}</Copy>
-        )}
-        {!!notice && (
-          <Copy small muted>
-            {notice}
-          </Copy>
-        )}
-        <Segmented
-          compact
-          options={[
-            { key: "US", label: "Giọng Mỹ" },
-            { key: "UK", label: "Giọng Anh" },
-          ]}
-          value={accent}
-          onChange={setAccent}
-        />
-      </Group>
-
-      <Group title="Nghĩa và cách dùng">
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <Field
+          </ActionRow>
+          <Segmented
             compact
-            containerStyle={{ flex: 1 }}
-            label="Phiên âm"
-            value={value.phonetic}
-            onChangeText={(phonetic) => setValue({ ...value, phonetic })}
-          />
-          <Field
-            compact
-            containerStyle={{ flex: 1 }}
-            label="Từ loại"
-            value={value.partOfSpeech}
-            onChangeText={(partOfSpeech) =>
-              setValue({ ...value, partOfSpeech })
-            }
-          />
-        </View>
-        <Field
-          compact
-          label="Nghĩa tiếng Việt"
-          value={value.meaningVi}
-          onChangeText={(meaningVi) => setValue({ ...value, meaningVi })}
-        />
-        <Field
-          compact
-          lines={2}
-          label="Định nghĩa tiếng Anh"
-          value={value.definitionEn || ""}
-          onChangeText={(definitionEn) => setValue({ ...value, definitionEn })}
-          multiline
-        />
-      </Group>
-
-      <Group title="Ví dụ">
-        <Field
-          compact
-          lines={2}
-          label="Ví dụ tiếng Anh"
-          value={value.exampleEn}
-          onChangeText={(exampleEn) => setValue({ ...value, exampleEn })}
-          multiline
-        />
-        <Field
-          compact
-          lines={2}
-          label="Dịch ví dụ"
-          value={value.exampleVi}
-          onChangeText={(exampleVi) => setValue({ ...value, exampleVi })}
-          multiline
-        />
-      </Group>
-
-      <Group title="Của riêng bạn">
-        <Field
-          compact
-          lines={2}
-          label="Ghi chú"
-          value={value.personalNote || ""}
-          onChangeText={(personalNote) => setValue({ ...value, personalNote })}
-          multiline
-        />
-        <View style={{ gap: 6 }}>
-          <Text style={labelStyle}>Độ khó</Text>
-          <Chips
-            items={[
-              { value: "easy", label: "Dễ" },
-              { value: "medium", label: "Vừa" },
-              { value: "hard", label: "Khó" },
+            options={[
+              { key: "US", label: "Giọng Mỹ" },
+              { key: "UK", label: "Giọng Anh" },
             ]}
-            value={value.difficulty || "medium"}
-            onChange={(difficulty) => setValue({ ...value, difficulty })}
+            value={accent}
+            onChange={setAccent}
           />
+          {!isNew && (
+            <Notice>Muốn đổi cách viết, hãy thêm từ mới rồi xóa từ này.</Notice>
+          )}
+          {!!duplicate && (
+            <Notice>
+              Từ này đã có trong sổ tay. Khi lưu, nội dung mới được cập nhật vào
+              từ có sẵn; trạng thái đã nhớ, ghi chú và chủ đề của bạn vẫn giữ
+              nguyên.
+            </Notice>
+          )}
+          {autofill.error && (
+            <Notice tone="error">
+              {lookupError(autofill.error, errorMessage)}
+            </Notice>
+          )}
+          {!!notice && <Notice>{notice}</Notice>}
         </View>
-        <View style={{ borderTopWidth: 1, borderColor: colors.line }}>
-          <ToggleRow
-            label="Đã nhớ từ này"
-            value={value.remembered}
-            onValueChange={(remembered) => setValue({ ...value, remembered })}
-          />
-          <View style={{ height: 1, backgroundColor: colors.line }} />
-          <ToggleRow
-            label="Đánh dấu từ quan trọng"
-            value={!!value.bookmarked}
-            onValueChange={(bookmarked) => setValue({ ...value, bookmarked })}
-          />
-        </View>
-      </Group>
 
-      {(save.error || remove.error) && (
-        <Copy>{errorMessage(save.error || remove.error)}</Copy>
-      )}
-      <View style={{ flexDirection: "row", gap: 10 }}>
-        <ActionButton
-          title="Lưu từ vựng"
-          variant="primary"
-          style={{ flex: 1 }}
-          disabled={
-            save.isPending ||
-            !value.word.trim() ||
-            !value.meaningVi.trim() ||
-            (isNew && !!user && notebook.isPending)
-          }
-          onPress={() => save.mutate()}
-        />
-        {!isNew && (
-          <ActionButton
-            title="Xóa khỏi sổ tay"
-            variant="danger"
-            disabled={remove.isPending}
-            onPress={() =>
-              Alert.alert("Xóa từ vựng?", value.word, [
-                { text: "Giữ lại", style: "cancel" },
-                {
-                  text: "Xóa từ",
-                  style: "destructive",
-                  onPress: () => remove.mutate(),
-                },
-              ])
-            }
+        <Group title="Nghĩa và cách dùng">
+          <Field
+            compact
+            style={onCard}
+            label="Nghĩa tiếng Việt"
+            value={value.meaningVi}
+            placeholder="Bắt buộc"
+            onChangeText={(meaningVi) => setValue({ ...value, meaningVi })}
           />
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <Field
+              compact
+              style={onCard}
+              containerStyle={{ flex: 1 }}
+              label="Phiên âm"
+              value={value.phonetic}
+              onChangeText={(phonetic) => setValue({ ...value, phonetic })}
+            />
+            <Field
+              compact
+              style={onCard}
+              containerStyle={{ flex: 1 }}
+              label="Từ loại"
+              value={value.partOfSpeech}
+              onChangeText={(partOfSpeech) =>
+                setValue({ ...value, partOfSpeech })
+              }
+            />
+          </View>
+          <Field
+            compact
+            style={onCard}
+            lines={2}
+            label="Định nghĩa tiếng Anh"
+            value={value.definitionEn || ""}
+            onChangeText={(definitionEn) =>
+              setValue({ ...value, definitionEn })
+            }
+            multiline
+          />
+        </Group>
+
+        <Fold
+          title="Ví dụ"
+          summary={hasExample ? "Đã có" : "Chưa có"}
+          startOpen={hasExample}
+        >
+          <Field
+            compact
+            style={onCard}
+            lines={2}
+            label="Ví dụ tiếng Anh"
+            value={value.exampleEn}
+            onChangeText={(exampleEn) => setValue({ ...value, exampleEn })}
+            multiline
+          />
+          <Field
+            compact
+            style={onCard}
+            lines={2}
+            label="Dịch ví dụ"
+            value={value.exampleVi}
+            onChangeText={(exampleVi) => setValue({ ...value, exampleVi })}
+            multiline
+          />
+        </Fold>
+
+        <Fold
+          title="Của riêng bạn"
+          summary={value.remembered ? "Đã nhớ" : "Ghi chú, độ khó"}
+          startOpen={!!value.personalNote}
+        >
+          <Field
+            compact
+            style={onCard}
+            lines={2}
+            label="Ghi chú"
+            value={value.personalNote || ""}
+            onChangeText={(personalNote) =>
+              setValue({ ...value, personalNote })
+            }
+            multiline
+          />
+          <View style={{ gap: 6 }}>
+            <Text style={labelStyle}>Độ khó</Text>
+            <Segmented
+              compact
+              options={[
+                { key: "easy", label: "Dễ" },
+                { key: "medium", label: "Vừa" },
+                { key: "hard", label: "Khó" },
+              ]}
+              value={
+                (value.difficulty || "medium") as "easy" | "medium" | "hard"
+              }
+              onChange={(difficulty) => setValue({ ...value, difficulty })}
+            />
+          </View>
+          <View style={{ borderTopWidth: 1, borderColor: colors.line }}>
+            <ToggleRow
+              label="Đã nhớ từ này"
+              value={value.remembered}
+              onValueChange={(remembered) => setValue({ ...value, remembered })}
+            />
+            <View style={{ height: 1, backgroundColor: colors.line }} />
+            <ToggleRow
+              label="Đánh dấu từ quan trọng"
+              value={!!value.bookmarked}
+              onValueChange={(bookmarked) => setValue({ ...value, bookmarked })}
+            />
+          </View>
+        </Fold>
+
+        {(save.error || remove.error) && (
+          <Copy>{errorMessage(save.error || remove.error)}</Copy>
         )}
+      </ScrollView>
+      <View
+        style={{
+          paddingHorizontal: 20,
+          paddingTop: 10,
+          paddingBottom: 24,
+          gap: 8,
+          borderTopWidth: 1,
+          borderTopColor: colors.line,
+          backgroundColor: "white",
+        }}
+      >
+        {!canSave && !!value.word.trim() && !value.meaningVi.trim() && (
+          <Text
+            style={{
+              fontFamily: fonts.regular,
+              fontSize: 13,
+              color: colors.muted,
+            }}
+          >
+            Nhập nghĩa tiếng Việt để lưu từ này.
+          </Text>
+        )}
+        <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+          {!isNew && (
+            <ActionButton
+              title="Xóa khỏi sổ tay"
+              accessibilityLabel="Xóa khỏi sổ tay"
+              icon={Trash2}
+              iconOnly
+              variant="danger"
+              disabled={remove.isPending}
+              onPress={() =>
+                Alert.alert("Xóa từ vựng?", value.word, [
+                  { text: "Giữ lại", style: "cancel" },
+                  {
+                    text: "Xóa từ",
+                    style: "destructive",
+                    onPress: () => remove.mutate(),
+                  },
+                ])
+              }
+            />
+          )}
+          <ActionButton
+            title={save.isPending ? "Đang lưu…" : "Lưu từ vựng"}
+            accessibilityLabel="Lưu từ vựng"
+            variant="primary"
+            style={{ flex: 1, minHeight: 52 }}
+            disabled={!canSave}
+            onPress={() => save.mutate()}
+          />
+        </View>
       </View>
+    </AndroidAvoiding>
+  );
+}
+/** iOS uses the scroll view keyboard insets; Android shrinks the screen. */
+function AndroidAvoiding({ children }: React.PropsWithChildren) {
+  return Platform.OS === "android" ? (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="height">
+      {children}
+    </KeyboardAvoidingView>
+  ) : (
+    <View style={{ flex: 1 }}>{children}</View>
+  );
+}
+/** Short info or error line inside a card. */
+function Notice({
+  tone = "info",
+  children,
+}: React.PropsWithChildren<{ tone?: "info" | "error" }>) {
+  return (
+    <View
+      accessibilityRole={tone === "error" ? "alert" : undefined}
+      style={{
+        flexDirection: "row",
+        gap: 8,
+        padding: 12,
+        borderRadius: 14,
+        backgroundColor: tone === "error" ? colors.softRed : colors.white,
+      }}
+    >
+      <Info
+        size={18}
+        color={tone === "error" ? colors.red : colors.textSecondary}
+        style={{ marginTop: 1 }}
+      />
+      <Text
+        style={{
+          flex: 1,
+          fontFamily: fonts.regular,
+          fontSize: 13,
+          lineHeight: 19,
+          color: colors.navy,
+        }}
+      >
+        {children}
+      </Text>
     </View>
   );
 }
+/** Collapsible group: a header row with a one-line summary. */
+function Fold({
+  title,
+  summary,
+  startOpen = false,
+  children,
+}: React.PropsWithChildren<{
+  title: string;
+  summary: string;
+  startOpen?: boolean;
+}>) {
+  const [open, setOpen] = useState(startOpen);
+  return (
+    <View
+      style={{
+        borderRadius: radius.lg,
+        borderCurve: "continuous",
+        backgroundColor: colors.canvas,
+        overflow: "hidden",
+      }}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((v) => !v)}
+        style={{
+          minHeight: 56,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 10,
+          paddingHorizontal: 16,
+        }}
+      >
+        <Text
+          style={{
+            flex: 1,
+            fontFamily: fonts.bold,
+            fontSize: 16,
+            color: colors.navy,
+          }}
+        >
+          {title}
+        </Text>
+        <Text
+          style={{
+            fontFamily: fonts.regular,
+            fontSize: 13,
+            color: colors.textSecondary,
+          }}
+        >
+          {summary}
+        </Text>
+        {open ? (
+          <ChevronUp color={colors.navy} size={20} />
+        ) : (
+          <ChevronDown color={colors.navy} size={20} />
+        )}
+      </Pressable>
+      {open && (
+        <View style={{ gap: 12, padding: 16, paddingTop: 0 }}>{children}</View>
+      )}
+    </View>
+  );
+}
+const onCard = { backgroundColor: colors.white } as const;
 const labelStyle = {
   fontFamily: fonts.medium,
   fontSize: 13,
@@ -359,21 +613,16 @@ function Group({
   return (
     <View
       style={{
-        backgroundColor: colors.white,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: 20,
+        backgroundColor: colors.canvas,
+        borderRadius: radius.lg,
+        borderCurve: "continuous",
         padding: 16,
         gap: 12,
       }}
     >
       <Text
         accessibilityRole="header"
-        style={{
-          fontFamily: fonts.bold,
-          fontSize: 15,
-          color: colors.navy,
-        }}
+        style={{ fontFamily: fonts.bold, fontSize: 16, color: colors.navy }}
       >
         {title}
       </Text>

@@ -1,17 +1,15 @@
 import React, { useState } from "react";
-import { Alert } from "react-native";
-import { router } from "expo-router";
+import { Alert, Text, View } from "react-native";
+import { router, Stack } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import {
-  BackLink,
-  Detail,
-  LoadState,
-  Chips,
-  CardList,
-  Row,
-} from "../components/detail";
-import { Button, Card, Copy, Title } from "../components/ui";
-import { colors } from "../core/theme";
+import { BookOpenCheck, History, Library, Trash2 } from "lucide-react-native";
+import { BackLink, Detail, LoadState, CardList } from "../components/detail";
+import { PageScreen, Segmented } from "../components/sheet-ui";
+import { GrammarCard, LevelDots } from "../components/grammar-cards";
+import { ActionMenu } from "../components/actions";
+import { Button, Card, Copy } from "../components/ui";
+import { useFeatureFlags } from "../core/features";
+import { colors, fonts, radius } from "../core/theme";
 import { errorMessage } from "../core/api";
 import { useSession } from "../core/session";
 import {
@@ -54,42 +52,88 @@ function TopicDetail({
       : s.source_category !== "book",
   );
   const count = category === "book" ? book : supp;
+  const options = [
+    ...(book > 0
+      ? [{ key: "book" as Category, label: `Trong sách (${book})` }]
+      : []),
+    ...(supp > 0
+      ? [{ key: "supplementary" as Category, label: `Bổ sung (${supp})` }]
+      : []),
+  ];
   return (
     <>
       <BackLink label="Tất cả chuyên đề" onPress={onBack} />
-      <Card style={{ gap: 8 }}>
-        <Title small>{topic.title_vi}</Title>
-        {!!topic.description_vi && <Copy muted>{topic.description_vi}</Copy>}
-      </Card>
-      <Chips
-        items={[
-          ...(book > 0
-            ? [{ value: "book" as Category, label: `Trong sách (${book})` }]
-            : []),
-          ...(supp > 0
-            ? [
-                {
-                  value: "supplementary" as Category,
-                  label: `Bổ sung (${supp})`,
-                },
-              ]
-            : []),
-        ]}
-        value={category}
-        onChange={setCategory}
-      />
+      <View
+        style={{
+          flexDirection: "row",
+          gap: 12,
+          padding: 16,
+          borderRadius: radius.lg,
+          borderCurve: "continuous",
+          backgroundColor: colors.blue,
+        }}
+      >
+        <View
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 14,
+            backgroundColor: colors.white,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <BookOpenCheck color={colors.navy} size={22} />
+        </View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text
+            style={{
+              fontFamily: fonts.bold,
+              fontSize: 19,
+              lineHeight: 26,
+              color: colors.navy,
+            }}
+          >
+            {topic.title_vi}
+          </Text>
+          {!!topic.description_vi && (
+            <Text
+              style={{
+                fontFamily: fonts.regular,
+                fontSize: 14,
+                lineHeight: 20,
+                color: colors.textSecondary,
+              }}
+            >
+              {topic.description_vi}
+            </Text>
+          )}
+        </View>
+      </View>
+      {options.length > 1 && (
+        <Segmented
+          compact
+          options={options}
+          value={category}
+          onChange={setCategory}
+        />
+      )}
       <Button
         title={`Luyện cả chuyên đề (${count} câu)`}
         disabled={count === 0}
         onPress={() => go(topicParams(topic, { sourceCategory: category }))}
       />
+      {subtopics.length > 0 && (
+        <Text style={sectionTitle}>Chủ điểm trong chuyên đề</Text>
+      )}
       <CardList>
-        {subtopics.map((s) => (
-          <Row
+        {subtopics.map((s, i) => (
+          <GrammarCard
             key={s.id}
+            index={i}
             title={s.title_vi}
-            subtitle={s.description_vi}
-            right={`${s.question_count} câu`}
+            note={s.description_vi}
+            count={`${num(s.question_count)} câu`}
             onPress={
               s.question_count > 0
                 ? () =>
@@ -118,18 +162,22 @@ function BankDetail({
   return (
     <>
       <BackLink label="Tất cả kho đề" onPress={onBack} />
-      <Title small>{bank.set_name}</Title>
+      <Text style={{ ...sectionTitle, fontSize: 22, lineHeight: 30 }}>
+        {bank.set_name}
+      </Text>
       <CardList>
-        <Row
+        <GrammarCard
+          icon={Library}
           title="Cả bộ đề"
-          right={`${bank.question_count} câu`}
+          count={`${num(bank.question_count)} câu`}
           onPress={() => go({ mode: "bank", bankSetId: bank.set_id })}
         />
-        {(bank.tests || []).map((t) => (
-          <Row
+        {(bank.tests || []).map((t, i) => (
+          <GrammarCard
             key={t.test_id}
+            index={i + 1}
             title={t.test_name}
-            right={`${t.question_count} câu`}
+            count={`${num(t.question_count)} câu`}
             onPress={() =>
               go({ mode: "bank", bankSetId: bank.set_id, testId: t.test_id })
             }
@@ -139,6 +187,15 @@ function BankDetail({
     </>
   );
 }
+
+/** 4306 -> "4.306" (Hermes has no reliable Intl). */
+const num = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+const sectionTitle = {
+  fontFamily: fonts.bold,
+  fontSize: 18,
+  lineHeight: 26,
+  color: colors.navy,
+} as const;
 
 const MODE_LABEL: Record<GrammarMode, string> = {
   topic: "Chuyên đề",
@@ -183,22 +240,64 @@ function WrongReview() {
       ],
     );
   return (
-    <Card style={{ gap: 10 }}>
-      <Title small>Ôn câu sai ({total})</Title>
-      <Copy muted>Làm lại các câu bạn từng chọn sai, theo từng phần.</Copy>
+    <View
+      style={{
+        gap: 12,
+        padding: 16,
+        borderRadius: radius.lg,
+        borderCurve: "continuous",
+        backgroundColor: colors.softYellow,
+      }}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <History color={colors.navy} size={22} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ ...sectionTitle, fontSize: 17, lineHeight: 24 }}>
+            Ôn câu sai ({total})
+          </Text>
+          <Text
+            style={{
+              fontFamily: fonts.regular,
+              fontSize: 13,
+              lineHeight: 18,
+              color: colors.textSecondary,
+            }}
+          >
+            Làm lại các câu bạn từng chọn sai, theo từng phần.
+          </Text>
+        </View>
+        <ActionMenu
+          accessibilityLabel="Tùy chọn câu sai"
+          title="Câu sai"
+          items={[
+            {
+              label: "Xóa lịch sử câu sai",
+              icon: Trash2,
+              destructive: true,
+              onPress: clear,
+            },
+          ]}
+        />
+      </View>
       {(["topic", "bank", "difficulty"] as GrammarMode[]).map((m) =>
         groups[m].length === 0 ? null : (
           <React.Fragment key={m}>
-            <Copy small muted>
+            <Text
+              style={{
+                fontFamily: fonts.medium,
+                fontSize: 13,
+                color: colors.textSecondary,
+              }}
+            >
               {MODE_LABEL[m]}
-            </Copy>
+            </Text>
             <CardList>
               {groups[m].map((section) => (
-                <Row
+                <GrammarCard
                   key={section.key}
                   title={section.label}
-                  subtitle={section.parentLabel}
-                  right={`${section.count} câu`}
+                  note={section.parentLabel}
+                  count={`${section.count} câu`}
                   onPress={() =>
                     go({ mode: section.mode, review: section.key })
                   }
@@ -209,88 +308,109 @@ function WrongReview() {
         ),
       )}
       {!!error && <Copy>{error}</Copy>}
-      <Button title="Xóa lịch sử câu sai" secondary onPress={clear} />
-    </Card>
+    </View>
   );
 }
 
 export default function Grammar() {
+  const { ready } = useSession();
+  const flags = useFeatureFlags();
   const [mode, setMode] = useState<GrammarMode>("topic");
   const [topicId, setTopicId] = useState<string | null>(null);
   const [bankId, setBankId] = useState<string | null>(null);
+  const open =
+    ready && !flags.loading && !flags.error && flags.allowed("grammar");
   const q = useQuery({
     queryKey: ["grammar-catalog"],
     queryFn: () => grammarService.getCatalog(),
+    enabled: open,
   });
+  // Still checking / feature closed / error: the shared gate explains it.
+  if (!open) return <Detail title="Ngữ pháp TOEIC" />;
   const topic = q.data?.topics?.find((t) => t.id === topicId);
   const bank = q.data?.banks?.find((b) => b.set_id === bankId);
   return (
-    <Detail title="Ngữ pháp TOEIC">
-      <Copy muted>
-        Từ nền tảng đến vận dụng, luyện từng chuyên đề theo nhịp của bạn.
-      </Copy>
-      <Chips
-        items={[
-          { value: "topic", label: "Chuyên đề" },
-          { value: "bank", label: "Kho đề" },
-          { value: "difficulty", label: "Độ khó" },
-        ]}
-        value={mode}
-        onChange={(m) => {
-          setMode(m);
-          setTopicId(null);
-          setBankId(null);
-        }}
-      />
-      <WrongReview />
-      <LoadState query={q}>
-        {mode === "topic" &&
-          (topic ? (
-            <TopicDetail topic={topic} onBack={() => setTopicId(null)} />
-          ) : (
-            <CardList>
-              {q.data?.topics?.map((t) => (
-                <Row
-                  key={t.id}
-                  title={t.title_vi}
-                  subtitle={t.description_vi}
-                  right={`${t.question_count} câu`}
-                  onPress={() => setTopicId(t.id)}
-                />
-              ))}
-            </CardList>
-          ))}
-        {mode === "bank" &&
-          (bank ? (
-            <BankDetail bank={bank} onBack={() => setBankId(null)} />
-          ) : (
-            <CardList>
-              {q.data?.banks?.map((b) => (
-                <Row
-                  key={b.set_id}
-                  title={b.set_name}
-                  subtitle={b.test_count ? `${b.test_count} đề` : undefined}
-                  right={`${b.question_count} câu`}
-                  onPress={() => setBankId(b.set_id)}
-                />
-              ))}
-            </CardList>
-          ))}
-        {mode === "difficulty" && (
-          <CardList>
-            {q.data?.difficulties?.map((d) => (
-              <Row
-                key={d.level}
-                title={d.name_vi}
-                right={`${d.question_count} câu`}
-                onPress={() =>
-                  go({ mode: "difficulty", difficultyLevel: String(d.level) })
-                }
-              />
+    <>
+      <Stack.Screen options={{ headerShown: false, statusBarStyle: "light" }} />
+      <PageScreen
+        title="Ngữ pháp TOEIC"
+        subtitle={
+          q.data
+            ? `${num(q.data.question_count)} câu hỏi · luyện theo nhịp của bạn`
+            : "Từ nền tảng đến vận dụng"
+        }
+        back="Luyện tập"
+      >
+        <Segmented
+          compact
+          options={[
+            { key: "topic", label: "Chuyên đề" },
+            { key: "bank", label: "Kho đề" },
+            { key: "difficulty", label: "Độ khó" },
+          ]}
+          value={mode}
+          onChange={(m) => {
+            setMode(m);
+            setTopicId(null);
+            setBankId(null);
+          }}
+        />
+        <WrongReview />
+        <LoadState query={q}>
+          {mode === "topic" &&
+            (topic ? (
+              <TopicDetail topic={topic} onBack={() => setTopicId(null)} />
+            ) : (
+              <CardList>
+                {q.data?.topics?.map((t, i) => (
+                  <GrammarCard
+                    key={t.id}
+                    index={i}
+                    icon={BookOpenCheck}
+                    title={t.title_vi}
+                    note={t.description_vi}
+                    count={`${num(t.question_count)} câu`}
+                    onPress={() => setTopicId(t.id)}
+                  />
+                ))}
+              </CardList>
             ))}
-          </CardList>
-        )}
-      </LoadState>
-    </Detail>
+          {mode === "bank" &&
+            (bank ? (
+              <BankDetail bank={bank} onBack={() => setBankId(null)} />
+            ) : (
+              <CardList>
+                {q.data?.banks?.map((b, i) => (
+                  <GrammarCard
+                    key={b.set_id}
+                    index={i}
+                    icon={Library}
+                    title={b.set_name}
+                    note={b.test_count ? `${b.test_count} đề` : undefined}
+                    count={`${num(b.question_count)} câu`}
+                    onPress={() => setBankId(b.set_id)}
+                  />
+                ))}
+              </CardList>
+            ))}
+          {mode === "difficulty" && (
+            <CardList>
+              {q.data?.difficulties?.map((d, i) => (
+                <GrammarCard
+                  key={d.level}
+                  index={i}
+                  lead={<LevelDots level={d.level} />}
+                  title={d.name_vi}
+                  count={`${num(d.question_count)} câu`}
+                  onPress={() =>
+                    go({ mode: "difficulty", difficultyLevel: String(d.level) })
+                  }
+                />
+              ))}
+            </CardList>
+          )}
+        </LoadState>
+      </PageScreen>
+    </>
   );
 }

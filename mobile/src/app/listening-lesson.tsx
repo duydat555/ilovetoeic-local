@@ -108,7 +108,7 @@ export default function ListeningLesson() {
   const set = q.data?.set;
   return (
     <View style={{ flex: 1, backgroundColor: "white" }}>
-      <Stack.Screen options={{ headerShown: false }} />
+      <Stack.Screen options={{ headerShown: false, statusBarStyle: "light" }} />
       <View
         style={{
           height: 200,

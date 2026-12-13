@@ -211,7 +211,7 @@ export default function Listening() {
   const totalPages = q.data?.totalPages || 1;
   return (
     <View style={{ flex: 1, backgroundColor: "white" }}>
-      <Stack.Screen options={{ headerShown: false }} />
+      <Stack.Screen options={{ headerShown: false, statusBarStyle: "light" }} />
       <View
         style={{
           height: 210,

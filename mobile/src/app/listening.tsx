@@ -5,14 +5,15 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { FlatList, View } from "react-native";
+import { FlatList, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useFeatureFlags } from "../core/features";
 import { useSession } from "../core/session";
-import { colors } from "../core/theme";
+import { colors, fonts, radius } from "../core/theme";
+import { HeaderBack, tint } from "../components/dash";
 import { Detail } from "../components/detail";
 import {
   ActionButton,
@@ -20,20 +21,12 @@ import {
   SearchBox,
   SelectField,
 } from "../components/actions";
-import { NotebookPen } from "lucide-react-native";
+import { ChevronLeft, NotebookPen, RefreshCw } from "lucide-react-native";
+import { BoneyardSkeleton, ErrorState, Copy } from "../components/ui";
 import {
-  BoneyardSkeleton,
-  ErrorState,
-  Card,
-  Title,
-  Copy,
-  Button,
-} from "../components/ui";
-import {
-  SetCard,
-  SetRow,
-  Cover,
-  coverOf,
+  ChipScroller,
+  LessonCard,
+  ProgressBar,
 } from "../components/listening/library";
 import {
   listeningNative as service,
@@ -213,166 +206,277 @@ export default function Listening() {
     { value: "auto", label: "Tự gợi ý" },
     ...availableSkills(aiVoice).map((k) => ({ value: k.key, label: k.label })),
   ];
+  const goal = summary.data?.dailyGoal || 0;
+  const todayPct = goal ? ((summary.data?.todayDone || 0) / goal) * 100 : 0;
+  const totalPages = q.data?.totalPages || 1;
   return (
-    <>
-      <Stack.Screen options={{ title: "Nghe & Shadowing" }} />
+    <View style={{ flex: 1, backgroundColor: "white" }}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <View
+        style={{
+          height: 210,
+          paddingHorizontal: 20,
+          paddingTop: 56,
+          experimental_backgroundImage: `linear-gradient(to right, ${colors.hero}, ${tint.heroEnd})`,
+          backgroundColor: colors.hero,
+        }}
+      >
+        <HeaderBack label="Luyện tập" fallback="/(tabs)/practice" />
+        <Text
+          accessibilityRole="header"
+          style={{
+            marginTop: 6,
+            fontFamily: fonts.bold,
+            fontSize: 28,
+            lineHeight: 36,
+            color: "white",
+          }}
+        >
+          Nghe & Shadowing
+        </Text>
+        <Text
+          style={{
+            marginTop: 6,
+            fontFamily: fonts.regular,
+            fontSize: 15,
+            lineHeight: 20,
+            color: "#DDE5F2",
+          }}
+        >
+          Nghe rõ hơn, nói tự tin hơn
+        </Text>
+      </View>
       <FlatList
-        contentInsetAdjustmentBehavior="automatic"
+        style={{
+          flex: 1,
+          marginTop: -40,
+          backgroundColor: "white",
+          borderTopLeftRadius: radius.sheet,
+          borderTopRightRadius: radius.sheet,
+          borderCurve: "continuous",
+          overflow: "hidden",
+        }}
+        contentInsetAdjustmentBehavior="never"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: 20, paddingBottom: 60, gap: 16 }}
+        contentContainerStyle={{
+          padding: 20,
+          paddingTop: 24,
+          paddingBottom: 120,
+          gap: 8,
+        }}
         data={q.data?.sets || []}
         keyExtractor={(s) => s.id}
         ListHeaderComponent={
-          <View style={{ gap: 20 }}>
-            <Card
-              color={colors.blue}
-              style={{ flexDirection: "row", alignItems: "center" }}
+          <View style={{ gap: 20, marginBottom: 8 }}>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                padding: 14,
+                borderRadius: radius.lg,
+                borderCurve: "continuous",
+                backgroundColor: colors.blue,
+              }}
             >
               <View style={{ flex: 1, gap: 8 }}>
-                <Title small>Nghe rõ hơn. Nói tự tin hơn.</Title>
-                <Copy muted>
+                <Text
+                  style={{
+                    fontFamily: fonts.bold,
+                    fontSize: 17,
+                    lineHeight: 24,
+                    color: colors.navy,
+                  }}
+                >
                   {summary.data
-                    ? `Hôm nay: ${summary.data.todayDone}/${summary.data.dailyGoal} câu · Chuỗi ${summary.data.streakDays} ngày`
-                    : "Luyện từng câu, tiến bộ từng ngày."}
-                </Copy>
+                    ? `Hôm nay: ${summary.data.todayDone}/${summary.data.dailyGoal} câu`
+                    : "Luyện từng câu mỗi ngày"}
+                </Text>
+                {summary.data ? (
+                  <>
+                    <ProgressBar value={todayPct} />
+                    <Text
+                      style={{
+                        fontFamily: fonts.regular,
+                        fontSize: 13,
+                        color: colors.textSecondary,
+                      }}
+                    >
+                      Chuỗi {summary.data.streakDays} ngày liên tiếp
+                    </Text>
+                  </>
+                ) : (
+                  <Text
+                    style={{
+                      fontFamily: fonts.regular,
+                      fontSize: 14,
+                      lineHeight: 20,
+                      color: colors.textSecondary,
+                    }}
+                  >
+                    Đăng nhập để lưu tiến độ và chuỗi ngày học.
+                  </Text>
+                )}
               </View>
               <Image
                 source={require("../../assets/brand/listening-fox.png")}
-                style={{ width: 90, height: 107 }}
+                style={{ width: 64, height: 76 }}
                 contentFit="contain"
               />
-            </Card>
+            </View>
             {resume && (
-              <Card
-                style={{ gap: 10 }}
-                onPress={() =>
-                  router.push({
-                    pathname: "/listening-lesson",
-                    params: {
+              <View style={{ gap: 8 }}>
+                <Text style={sectionTitle}>Học tiếp</Text>
+                <LessonCard
+                  set={
+                    {
                       id: resume.setId,
-                      mode: resume.mode,
-                      sentence: String(resume.sentenceIndex),
-                    },
-                  })
-                }
-              >
-                <Copy muted>Học tiếp</Copy>
-                <Cover uri={coverOf(resume.coverImage)} />
-                <Title small>{resume.title}</Title>
-                <Copy muted>
-                  {LESSON_MODES[parseLessonMode(resume.mode)].label} · Câu{" "}
-                  {Math.min(resume.total, resume.sentenceIndex + 1)}/
-                  {resume.total} · {Math.round(resume.rate || 0)}%
-                </Copy>
-              </Card>
+                      title: resume.title,
+                      coverImage: resume.coverImage,
+                      categoryName: "",
+                      sentenceCount: resume.total,
+                      completionRate: resume.rate,
+                      progressStatus: "in_progress",
+                    } as unknown as ListeningSet
+                  }
+                  meta={`${LESSON_MODES[parseLessonMode(resume.mode)].label} · Câu ${Math.min(resume.total, resume.sentenceIndex + 1)}/${resume.total}`}
+                  signedIn
+                  onPress={() =>
+                    router.push({
+                      pathname: "/listening-lesson",
+                      params: {
+                        id: resume.setId,
+                        mode: resume.mode,
+                        sentence: String(resume.sentenceIndex),
+                      },
+                    })
+                  }
+                />
+              </View>
             )}
-            <ActionRow justify="space-between">
-              <SelectField
-                label="Kỹ năng muốn luyện"
+            <View style={{ gap: 10 }}>
+              <Text style={sectionTitle}>Bạn muốn luyện gì?</Text>
+              <ChipScroller
+                label=""
+                items={skillItems}
                 value={activeSkill ?? "auto"}
-                options={skillItems}
                 onChange={(v) =>
                   chooseSkill(v === "auto" ? null : (v as SkillKey))
                 }
               />
               {user && (
-                <ActionButton
-                  title="Ghi chú của tôi"
-                  icon={NotebookPen}
-                  onPress={() => router.push("/listening-notes")}
-                />
+                <ActionRow>
+                  <ActionButton
+                    title="Ghi chú của tôi"
+                    icon={NotebookPen}
+                    onPress={() => router.push("/listening-notes")}
+                  />
+                </ActionRow>
               )}
-            </ActionRow>
+            </View>
             {user && showRows && reviewSets.length > 0 && (
-              <View style={{ gap: 10 }}>
-                <Title small>Cần ôn</Title>
+              <View style={{ gap: 8 }}>
+                <Text style={sectionTitle}>Cần ôn</Text>
                 {reviewSets.map((s) => (
-                  <SetRow
+                  <LessonCard
                     key={s.id}
                     set={s}
-                    detail={`${reviewLabel(s)} · ${s.categoryName}`}
+                    meta={`${reviewLabel(s)} · ${s.categoryName}`}
                     onPress={() => open(s)}
                   />
                 ))}
               </View>
             )}
             {showRows && mixSets.length > 0 && (
-              <View style={{ gap: 10 }}>
-                <Title small>Bài nghe ngẫu nhiên</Title>
+              <View style={{ gap: 8 }}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <Text style={sectionTitle}>Gợi ý cho bạn</Text>
+                  <ActionButton
+                    title={mix.isFetching ? "Đang đổi…" : "Đổi bài"}
+                    icon={RefreshCw}
+                    variant="ghost"
+                    disabled={mix.isFetching}
+                    onPress={() =>
+                      setSeen((old) =>
+                        nextExclude(
+                          old,
+                          mixSets.map((m) => m.id),
+                        ),
+                      )
+                    }
+                  />
+                </View>
                 {mixSets.map((s) => (
-                  <SetRow key={s.id} set={s} onPress={() => open(s)} />
+                  <LessonCard key={s.id} set={s} onPress={() => open(s)} />
                 ))}
-                <ActionButton
-                  title={mix.isFetching ? "Đang đổi bài…" : "Đổi bài khác"}
-                  disabled={mix.isFetching}
-                  onPress={() =>
-                    setSeen((old) =>
-                      nextExclude(
-                        old,
-                        mixSets.map((m) => m.id),
-                      ),
-                    )
-                  }
-                />
               </View>
             )}
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <SearchBox
-                style={{ flex: 1 }}
-                accessibilityLabel="Tìm bài nghe"
-                placeholder="Tìm bài nghe"
-                value={searchInput}
-                onChangeText={onSearch}
-              />
-              <SelectField
-                label="Loại bài"
-                value={filters.kind}
-                options={kindItems}
-                onChange={(v) => patch({ kind: v })}
-              />
+            <View style={{ gap: 10 }}>
+              <Text style={sectionTitle}>Tất cả bài nghe</Text>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <SearchBox
+                  style={{ flex: 1 }}
+                  accessibilityLabel="Tìm bài nghe"
+                  placeholder="Tìm bài nghe"
+                  value={searchInput}
+                  onChangeText={onSearch}
+                />
+                <SelectField
+                  label="Loại bài"
+                  value={filters.kind}
+                  options={kindItems}
+                  onChange={(v) => patch({ kind: v })}
+                />
+              </View>
+              <ActionRow>
+                {filters.kind === "ets" && (
+                  <SelectField
+                    label="Part"
+                    value={filters.part}
+                    options={partItems}
+                    onChange={(v) => patch({ part: v })}
+                  />
+                )}
+                {filters.kind === "ets" && testItems.length > 1 && (
+                  <SelectField
+                    label="Đề thi"
+                    value={filters.test == null ? "all" : String(filters.test)}
+                    options={testItems}
+                    onChange={(v) =>
+                      patch({ test: v === "all" ? null : Number(v) })
+                    }
+                  />
+                )}
+                {categoryItems.length > 1 && (
+                  <SelectField
+                    label="Chủ đề"
+                    value={filters.category}
+                    options={categoryItems}
+                    onChange={(v) => patch({ category: v })}
+                  />
+                )}
+                {user && (
+                  <SelectField
+                    label="Trạng thái"
+                    value={filters.status}
+                    options={statusItems}
+                    onChange={(v) => patch({ status: v })}
+                  />
+                )}
+                <SelectField
+                  label="Sắp xếp"
+                  value={filters.sort}
+                  options={sortItems}
+                  onChange={(v) => patch({ sort: v })}
+                />
+              </ActionRow>
             </View>
-            <ActionRow>
-              {filters.kind === "ets" && (
-                <SelectField
-                  label="Part"
-                  value={filters.part}
-                  options={partItems}
-                  onChange={(v) => patch({ part: v })}
-                />
-              )}
-              {filters.kind === "ets" && testItems.length > 1 && (
-                <SelectField
-                  label="Đề thi"
-                  value={filters.test == null ? "all" : String(filters.test)}
-                  options={testItems}
-                  onChange={(v) =>
-                    patch({ test: v === "all" ? null : Number(v) })
-                  }
-                />
-              )}
-              {categoryItems.length > 1 && (
-                <SelectField
-                  label="Chủ đề"
-                  value={filters.category}
-                  options={categoryItems}
-                  onChange={(v) => patch({ category: v })}
-                />
-              )}
-              {user && (
-                <SelectField
-                  label="Trạng thái"
-                  value={filters.status}
-                  options={statusItems}
-                  onChange={(v) => patch({ status: v })}
-                />
-              )}
-              <SelectField
-                label="Sắp xếp"
-                value={filters.sort}
-                options={sortItems}
-                onChange={(v) => patch({ sort: v })}
-              />
-            </ActionRow>
           </View>
         }
         ListEmptyComponent={
@@ -385,35 +489,49 @@ export default function Listening() {
           )
         }
         renderItem={({ item: s }) => (
-          <SetCard set={s} signedIn={!!user} onPress={() => open(s)} />
+          <LessonCard set={s} signedIn={!!user} onPress={() => open(s)} />
         )}
         ListFooterComponent={
-          q.data ? (
-            <View style={{ gap: 12 }}>
-              <Copy muted>
-                Trang {effective.page}/{q.data.totalPages || 1}
-              </Copy>
-              <View style={{ flexDirection: "row", gap: 12 }}>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    title="Trang trước"
-                    secondary
-                    disabled={effective.page <= 1}
-                    onPress={() => patch({ page: effective.page - 1 })}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    title="Trang tiếp"
-                    disabled={effective.page >= (q.data.totalPages || 1)}
-                    onPress={() => patch({ page: effective.page + 1 })}
-                  />
-                </View>
-              </View>
+          q.data && totalPages > 1 ? (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginTop: 8,
+              }}
+            >
+              <ActionButton
+                title="Trước"
+                icon={ChevronLeft}
+                disabled={effective.page <= 1}
+                onPress={() => patch({ page: effective.page - 1 })}
+              />
+              <Text
+                style={{
+                  fontFamily: fonts.medium,
+                  fontSize: 14,
+                  color: colors.textSecondary,
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
+                Trang {effective.page}/{totalPages}
+              </Text>
+              <ActionButton
+                title="Sau"
+                disabled={effective.page >= totalPages}
+                onPress={() => patch({ page: effective.page + 1 })}
+              />
             </View>
           ) : undefined
         }
       />
-    </>
+    </View>
   );
 }
+const sectionTitle = {
+  fontFamily: fonts.bold,
+  fontSize: 18,
+  lineHeight: 26,
+  color: colors.navy,
+} as const;

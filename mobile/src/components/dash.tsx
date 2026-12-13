@@ -116,6 +116,23 @@ export function HeaderBack({
 }
 
 /** Figma App Header (192pt gradient) + white sheet that overlaps from y=152. */
+/** Navy strip behind a scrolling header so pulling down past the top shows navy, not a white gap. */
+export function TopBackdrop() {
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        height: 480,
+        backgroundColor: colors.hero,
+      }}
+    />
+  );
+}
+
 export function TabScreen({
   title,
   subtitle,
@@ -198,6 +215,7 @@ export function TabScreen({
     );
   return (
     <View style={{ flex: 1, backgroundColor: "white" }}>
+      <TopBackdrop />
       <ScrollView
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}

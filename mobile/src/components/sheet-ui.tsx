@@ -3,7 +3,7 @@ import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { PressableScale as Pressable, ScreenEnter } from "./motion";
 import { ChevronRight, TriangleAlert, WifiOff } from "lucide-react-native";
 import { PrimaryButton } from "./figma-ui";
-import { HeaderBack, tint } from "./dash";
+import { HeaderBack, TopBackdrop, tint } from "./dash";
 import { colors, fonts, radius } from "../core/theme";
 
 const rounded = fonts.bold;
@@ -68,64 +68,66 @@ export function PageScreen({
   back?: string;
 }>) {
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="never"
-      keyboardShouldPersistTaps="handled"
-      style={{ backgroundColor: "white" }}
-      contentContainerStyle={{ paddingBottom: 60 }}
-    >
-      <View
-        style={{
-          height: 230,
-          paddingHorizontal: 20,
-          paddingTop: 56,
-          experimental_backgroundImage: `linear-gradient(to right, ${colors.hero}, ${tint.heroEnd})`,
-          backgroundColor: colors.hero,
-        }}
+    <View style={{ flex: 1, backgroundColor: "white" }}>
+      <TopBackdrop />
+      <ScrollView
+        contentInsetAdjustmentBehavior="never"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: 60 }}
       >
-        <HeaderBack label={back} />
-        <Text
-          accessibilityRole="header"
+        <View
           style={{
-            marginTop: 6,
-            fontFamily: rounded,
-            fontSize: 28,
-            lineHeight: 36,
-            color: "white",
+            height: 230,
+            paddingHorizontal: 20,
+            paddingTop: 56,
+            experimental_backgroundImage: `linear-gradient(to right, ${colors.hero}, ${tint.heroEnd})`,
+            backgroundColor: colors.hero,
           }}
         >
-          {title}
-        </Text>
-        <Text
+          <HeaderBack label={back} />
+          <Text
+            accessibilityRole="header"
+            style={{
+              marginTop: 6,
+              fontFamily: rounded,
+              fontSize: 28,
+              lineHeight: 36,
+              color: "white",
+            }}
+          >
+            {title}
+          </Text>
+          <Text
+            style={{
+              marginTop: 10,
+              fontFamily: fonts.regular,
+              fontSize: 15,
+              lineHeight: 20,
+              color: "#DDE5F2",
+            }}
+          >
+            {subtitle}
+          </Text>
+        </View>
+        <View
           style={{
-            marginTop: 10,
-            fontFamily: fonts.regular,
-            fontSize: 15,
-            lineHeight: 20,
-            color: "#DDE5F2",
+            marginTop: -40,
+            backgroundColor: "white",
+            borderTopLeftRadius: radius.sheet,
+            borderTopRightRadius: radius.sheet,
+            borderCurve: "continuous",
+            paddingHorizontal: 20,
+            paddingTop: 24,
+            gap: 20,
+            alignItems: "center",
           }}
         >
-          {subtitle}
-        </Text>
-      </View>
-      <View
-        style={{
-          marginTop: -40,
-          backgroundColor: "white",
-          borderTopLeftRadius: radius.sheet,
-          borderTopRightRadius: radius.sheet,
-          borderCurve: "continuous",
-          paddingHorizontal: 20,
-          paddingTop: 24,
-          gap: 20,
-          alignItems: "center",
-        }}
-      >
-        <ScreenEnter style={{ width: "100%", maxWidth: 560, gap: 20 }}>
-          {children}
-        </ScreenEnter>
-      </View>
-    </ScrollView>
+          <ScreenEnter style={{ width: "100%", maxWidth: 560, gap: 20 }}>
+            {children}
+          </ScreenEnter>
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 

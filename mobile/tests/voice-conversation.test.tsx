@@ -39,6 +39,9 @@ jest.mock("../src/core/features", () => ({
   useFeatureFlags: () => ({ allowed: () => true, loading: false }),
   featureForPath: () => "ai_voice",
 }));
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 let mockPrevent: {
   enabled: boolean;
   cb?: (e: { repeat: () => void }) => void;
@@ -49,6 +52,7 @@ jest.mock("expo-router", () => {
   );
   return {
     Stack: Object.assign(Noop, { Screen: Noop }),
+    router: { back: jest.fn(), push: jest.fn() },
     usePathname: () => "/voice-conversation",
     useLocalSearchParams: () => ({ id: "c1" }),
     usePreventRemove: (
@@ -208,4 +212,36 @@ it("sends the saved voice settings and locks them during a live call", async () 
     screen.getByLabelText("Hiện phụ đề khi trợ lý nói").props.accessibilityState
       .disabled,
   ).toBe(false);
+});
+
+it("shows call controls while live and a readable summary at the end", async () => {
+  await render(<VoiceConversation />);
+  await fireEvent.press(screen.getByText("Bắt đầu trò chuyện"));
+  const ws = FakeSocket.instances[0];
+  ws.readyState = 1;
+  await act(async () => ws.onopen?.());
+  await fireEvent.press(screen.getByLabelText("Tắt micro"));
+  expect(JSON.parse(ws.sent.at(-1) as string)).toEqual({
+    type: "mute",
+    value: true,
+  });
+  expect(screen.getByLabelText("Bật micro")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Kết thúc cuộc trò chuyện"));
+  await act(async () =>
+    ws.onmessage?.({
+      data: JSON.stringify({
+        type: "summary",
+        duration_seconds: 150,
+        turns: 4,
+        mistakes: [{ original: "I go", better: "I went", note: "Quá khứ" }],
+        new_words: [{ word: "invoice", meaning_vi: "hóa đơn" }],
+        tip: "Nói chậm lại.",
+        summary_available: true,
+      }),
+    }),
+  );
+  expect(await screen.findByText("Tổng kết buổi nói")).toBeTruthy();
+  expect(screen.getByText("I went")).toBeTruthy();
+  expect(screen.getByText("hóa đơn")).toBeTruthy();
+  expect(screen.getByText("Nói tiếp")).toBeTruthy();
 });

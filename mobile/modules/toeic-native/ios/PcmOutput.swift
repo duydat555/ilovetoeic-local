@@ -36,9 +36,18 @@ final class PcmOutput {
   }
   func flush() { player?.stop() }
   func close() {
+    let wasOpen = engine != nil
     player?.stop()
     engine?.stop()
     player = nil
     engine = nil
+    // The call session (playAndRecord + voiceChat) plays everything else quietly and through the
+    // earpiece-style voice path. Give the phone its normal media session back.
+    if wasOpen {
+      let session = AVAudioSession.sharedInstance()
+      try? session.setActive(false, options: .notifyOthersOnDeactivation)
+      try? session.setCategory(.playback, mode: .default, options: [.duckOthers])
+      try? session.setActive(true)
+    }
   }
 }

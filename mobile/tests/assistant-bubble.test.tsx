@@ -1,5 +1,6 @@
 import React from "react";
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { Animated } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
 const state = {
@@ -91,4 +92,45 @@ describe("AssistantBubble", () => {
       expect(bubble()).not.toBeNull();
     },
   );
+});
+
+describe("AssistantBubble motion", () => {
+  const timings = () =>
+    (
+      jest.spyOn(Animated, "timing") as unknown as jest.Mock<
+        (v: unknown, c: { toValue: number; duration: number }) => unknown
+      >
+    ).mockImplementation(
+      () => ({ start: jest.fn(), stop: jest.fn() }) as never,
+    );
+
+  it("glides off the tab-bar lift (animated, not a jump) when the route changes", async () => {
+    state.path = "/";
+    const view = await render(<AssistantBubble />);
+    const spy = timings();
+    spy.mockClear();
+    state.path = "/history";
+    await view.rerender(<AssistantBubble />);
+    const calls = spy.mock.calls.map(([, c]) => c);
+    expect(calls).toContainEqual(
+      expect.objectContaining({ toValue: -0, duration: 240 }),
+    );
+    // Still the very same bubble, never unmounted and remounted.
+    expect(screen.getByTestId("assistant-bubble")).toBeTruthy();
+  });
+
+  it("fades out, rather than vanishing, on a screen that hides it", async () => {
+    state.path = "/";
+    const view = await render(<AssistantBubble />);
+    const spy = timings();
+    spy.mockClear();
+    state.path = "/exam";
+    await view.rerender(<AssistantBubble />);
+    const el = screen.getByTestId("assistant-bubble", { hidden: true });
+    expect(el).toBeTruthy(); // still mounted so it can fade
+    expect(el.props.pointerEvents).toBe("none");
+    expect(spy.mock.calls.map(([, c]) => c)).toContainEqual(
+      expect.objectContaining({ toValue: 0, duration: 240 }),
+    );
+  });
 });

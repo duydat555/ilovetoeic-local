@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Animated,
+  Dimensions,
   Easing,
   Keyboard,
   KeyboardAvoidingView,
@@ -11,20 +12,20 @@ import {
   type ViewStyle,
 } from "react-native";
 
-/** How far the keyboard covers the bottom of a box: box bottom (window y) minus keyboard top. */
-export function keyboardOverlap(
-  boxTop: number,
-  boxHeight: number,
-  keyboardTop: number,
-) {
-  return Math.max(0, Math.round(boxTop + boxHeight - keyboardTop));
+/** How much of the bottom of the screen the keyboard covers (its top is in screen coordinates). */
+export function keyboardOverlap(screenHeight: number, keyboardTop: number) {
+  return Math.max(0, Math.round(screenHeight - keyboardTop));
 }
 
 /**
- * Keeps the bottom of a screen above the keyboard, also inside a sheet that does not start at the
- * top of the window. React Native's own KeyboardAvoidingView compares the keyboard (window
- * coordinates) with its position inside its parent, so in a half-height sheet it under-corrects by
- * the sheet's offset and the input stays hidden. This measures the real window position instead.
+ * Keeps the bottom of a screen above the keyboard, also inside a formSheet. Use it as the root of a
+ * screen or of a bottom-attached sheet, so its bottom edge is the bottom of the screen.
+ *
+ * Why not measure: React Native's own KeyboardAvoidingView and `measureInWindow` both work in the
+ * coordinates of the sheet, not of the screen (on the New Architecture `measureInWindow` returns
+ * y = 0 for the top of a formSheet that actually starts ~160 pt down). Compared with the keyboard
+ * (screen coordinates) that under-corrects by the sheet's offset and the input stays hidden under
+ * the keyboard. The covered height is simply screen height minus keyboard top.
  * Android resizes the window, so it keeps the stock behavior there.
  */
 export function KeyboardSheetAvoiding({
@@ -35,48 +36,35 @@ export function KeyboardSheetAvoiding({
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }>) {
-  const box = useRef<React.ComponentRef<typeof View>>(null);
   const [pad] = useState(() => new Animated.Value(0));
-  // Top of the keyboard in window coordinates while it is up, otherwise null.
-  const keyboardTop = useRef<number | null>(null);
-  const sync = useCallback(
-    (duration: number) => {
-      box.current?.measureInWindow((_x, y, _w, h) => {
-        Animated.timing(pad, {
-          toValue:
-            keyboardTop.current === null
-              ? 0
-              : keyboardOverlap(y, h, keyboardTop.current),
-          duration,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: false,
-        }).start();
-      });
-    },
-    [pad],
-  );
   useEffect(() => {
     if (Platform.OS !== "ios") return;
+    const move = (toValue: number, duration: number) =>
+      Animated.timing(pad, {
+        toValue,
+        duration,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }).start();
     const change = Keyboard.addListener(
       "keyboardWillChangeFrame",
-      (e: KeyboardEvent) => {
-        keyboardTop.current = e.endCoordinates.screenY;
-        sync(e.duration || 250);
-      },
+      (e: KeyboardEvent) =>
+        move(
+          keyboardOverlap(
+            Dimensions.get("screen").height,
+            e.endCoordinates.screenY,
+          ),
+          e.duration || 250,
+        ),
     );
-    // A sheet may still be resizing (it grows to its tallest detent) when the keyboard starts to
-    // move, so measure again once the keyboard has settled.
-    const shown = Keyboard.addListener("keyboardDidShow", () => sync(120));
-    const hidden = Keyboard.addListener("keyboardDidHide", () => {
-      keyboardTop.current = null;
-      sync(0);
-    });
+    const hidden = Keyboard.addListener("keyboardWillHide", (e) =>
+      move(0, e?.duration || 250),
+    );
     return () => {
       change.remove();
-      shown.remove();
       hidden.remove();
     };
-  }, [sync]);
+  }, [pad]);
   if (Platform.OS !== "ios")
     return (
       <KeyboardAvoidingView style={style} behavior="height">
@@ -85,12 +73,9 @@ export function KeyboardSheetAvoiding({
     );
   return (
     <View
-      ref={box}
       // Keep this view real: a formSheet that finds a ScrollView among flattened children lays the
       // header out underneath it.
       collapsable={false}
-      // The sheet changing height (detent change) moves the bottom edge: measure again.
-      onLayout={() => keyboardTop.current !== null && sync(0)}
       testID={testID}
       style={style}
     >

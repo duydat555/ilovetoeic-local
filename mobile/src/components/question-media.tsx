@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Alert, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { PressableScale as Pressable } from "./motion";
 import { Image } from "expo-image";
@@ -10,7 +10,8 @@ import { GlassControls } from "./glass-controls";
 import { AudioProgress } from "./audio-progress";
 import { SPEEDS } from "./segment-audio";
 import { Equalizer } from "./listening/karaoke";
-import { colors, fonts } from "../core/theme";
+import { SelectField } from "./actions";
+import { colors } from "../core/theme";
 
 /** The player object belongs to expo-audio; this sets its level outside React's render rules. */
 function fullVolume(p: { volume?: number }) {
@@ -199,34 +200,27 @@ export function QuestionAudio({
           onSeek={seek}
         />
         {!locked && (
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {SPEEDS.map((s) => (
-              <Pressable
-                key={s}
-                accessibilityRole="button"
-                accessibilityLabel={`Tốc độ ${s} lần`}
-                accessibilityState={{ selected: speed === s }}
-                onPress={() => changeSpeed(s)}
-                style={{
-                  flex: 1,
-                  minHeight: 44,
-                  borderRadius: 14,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: speed === s ? colors.navy : colors.canvas,
-                }}
-              >
-                <Text
-                  style={{
-                    fontFamily: fonts.medium,
-                    fontSize: 13,
-                    color: speed === s ? colors.white : colors.navy,
-                  }}
-                >
-                  {s}x
-                </Text>
-              </Pressable>
-            ))}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+            }}
+          >
+            <Copy small muted>
+              Tốc độ phát
+            </Copy>
+            <SelectField
+              label="Tốc độ phát"
+              value={speed}
+              options={SPEEDS.map((v) => ({
+                value: v,
+                label: v === 1 ? "1x · Bình thường" : `${v}x`,
+              }))}
+              onChange={changeSpeed}
+              style={{ minWidth: 150 }}
+            />
           </View>
         )}
       </View>

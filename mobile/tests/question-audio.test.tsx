@@ -99,11 +99,10 @@ describe("QuestionAudio", () => {
 
   it("changes the speed, applies it to the player and remembers it", async () => {
     await render(<QuestionAudio uri="a.mp3" />);
-    await fireEvent.press(screen.getByLabelText("Tốc độ 1.25 lần"));
+    await fireEvent.press(screen.getByLabelText(/^Tốc độ phát: 1x/));
+    await fireEvent.press(screen.getByText("1.25x"));
     expect(mockPlayer.setPlaybackRate).toHaveBeenLastCalledWith(1.25);
-    expect(
-      screen.getByLabelText("Tốc độ 1.25 lần").props.accessibilityState,
-    ).toMatchObject({ selected: true });
+    expect(screen.getByLabelText("Tốc độ phát: 1.25x")).toBeTruthy();
     expect(await AsyncStorage.getItem("audio_playback_rate")).toBe("1.25");
   });
 
@@ -125,7 +124,7 @@ describe("QuestionAudio", () => {
     await AsyncStorage.setItem("audio_playback_rate", "1.25");
     await render(<QuestionAudio uri="a.mp3" locked />);
     await act(async () => undefined);
-    expect(screen.queryByLabelText("Tốc độ 1.25 lần")).toBeNull();
+    expect(screen.queryByLabelText(/^Tốc độ phát/)).toBeNull();
     await layout(200);
     await fireEvent(bar(), "responderRelease", {
       nativeEvent: { locationX: 100 },

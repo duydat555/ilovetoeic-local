@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   Text,
   TextInput,
@@ -23,6 +21,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SpeechInput } from "../components/speech-input";
 import { RichText } from "../components/rich-text";
+import { KeyboardSheetAvoiding } from "../components/keyboard-sheet-avoiding";
 import { LoadState, Field } from "../components/detail";
 import { BoneyardSkeleton, Card, Copy, Title, Button } from "../components/ui";
 import { PressableScale as Pressable } from "../components/motion";
@@ -848,16 +847,10 @@ export default function Assistant() {
       </View>
     ) : null;
   return (
-    <KeyboardAvoidingView
-      // Keep these views real: a formSheet that finds a ScrollView among
-      // flattened children lays the header out underneath it.
-      collapsable={false}
-      style={{ flex: 1, backgroundColor: "white" }}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
+    <KeyboardSheetAvoiding style={{ flex: 1, backgroundColor: "white" }}>
       {header}
       {body}
       {composer}
-    </KeyboardAvoidingView>
+    </KeyboardSheetAvoiding>
   );
 }

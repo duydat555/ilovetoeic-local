@@ -22,6 +22,7 @@ import {
 } from "lucide-react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SpeechInput } from "../components/speech-input";
+import { RichText } from "../components/rich-text";
 import { LoadState, Field } from "../components/detail";
 import { BoneyardSkeleton, Card, Copy, Title, Button } from "../components/ui";
 import { PressableScale as Pressable } from "../components/motion";
@@ -394,23 +395,25 @@ function Bubble({ message }: { message: ChatMessage }) {
             gap: 6,
           }}
         >
-          {(!!message.content || message.streaming) && (
-            <Text
-              selectable
-              style={{
-                fontFamily: fonts.regular,
-                fontSize: 15,
-                lineHeight: 22,
-                color: mine
-                  ? "white"
-                  : message.content
-                    ? colors.navy
-                    : colors.textSecondary,
-              }}
-            >
-              {message.content || "Đang suy nghĩ…"}
-            </Text>
-          )}
+          {!mine && !!message.content && <RichText text={message.content} />}
+          {(mine || !message.content) &&
+            (!!message.content || message.streaming) && (
+              <Text
+                selectable
+                style={{
+                  fontFamily: fonts.regular,
+                  fontSize: 15,
+                  lineHeight: 22,
+                  color: mine
+                    ? "white"
+                    : message.content
+                      ? colors.navy
+                      : colors.textSecondary,
+                }}
+              >
+                {message.content || "Đang suy nghĩ…"}
+              </Text>
+            )}
           {message.planning && (
             <Text
               style={{

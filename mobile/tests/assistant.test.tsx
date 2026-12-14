@@ -134,6 +134,33 @@ describe("assistant chat", () => {
     expect(screen.queryByText("Bạn")).toBeNull();
   });
 
+  it("formats the AI reply (headings, bold, arrows) instead of showing raw markdown", async () => {
+    mockStream.mockImplementation(async ({ onEvent }) => {
+      onEvent({
+        type: "meta",
+        conversationId: "c2",
+        title: "Since",
+        sources: [],
+      });
+      onEvent({
+        type: "delta",
+        text: "### Cách dùng\n\n* **Since** + mốc $\\rightarrow$ chọn Since",
+      });
+      onEvent({ type: "done" });
+    });
+    mockApi.mockImplementation(async () => ({ success: true, data: [] }));
+    await view();
+    await fireEvent.changeText(
+      screen.getByLabelText("Lời nhắn của bạn"),
+      "since",
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Gửi lời nhắn" }));
+    expect(await screen.findByText("Cách dùng")).toBeTruthy();
+    const all = JSON.stringify(screen.toJSON());
+    expect(all).not.toMatch(/###|\*\*|rightarrow/);
+    expect(all).toContain("→");
+  });
+
   it("saves a suggested plan with replaceActive true and links to the timetable", async () => {
     mockStream.mockImplementation(async ({ onEvent }) => {
       onEvent({

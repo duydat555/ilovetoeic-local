@@ -125,10 +125,13 @@ export function TabScreen({
   scroll = true,
   pinnedHeader = false,
   back,
+  actions = true,
 }: React.PropsWithChildren<{
   title: string;
   subtitle: string;
   avatarUri?: string | null;
+  /** Search, notifications and profile shortcuts in the header; hide them on pages that are a step deeper. */
+  actions?: boolean;
   onRefresh?: () => void;
   scroll?: boolean;
   pinnedHeader?: boolean;
@@ -145,6 +148,7 @@ export function TabScreen({
           subtitle={subtitle}
           avatarUri={avatarUri}
           back={back}
+          actions={actions}
         />
         <ScrollView
           contentInsetAdjustmentBehavior="never"
@@ -177,6 +181,7 @@ export function TabScreen({
         subtitle={subtitle}
         avatarUri={avatarUri}
         back={back}
+        actions={actions}
       />
       <View
         style={{
@@ -203,11 +208,13 @@ function AppHeader({
   subtitle,
   avatarUri,
   back,
+  actions = true,
 }: {
   title: string;
   subtitle: string;
   avatarUri?: string | null;
   back?: string;
+  actions?: boolean;
 }) {
   return (
     <View
@@ -236,36 +243,40 @@ function AppHeader({
         >
           {title}
         </Text>
-        <HeaderIcon
-          label="Tìm nội dung học"
-          icon={Search}
-          onPress={() => router.push("/search")}
-        />
-        <NotificationBell />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Hồ sơ của bạn"
-          onPress={() => router.navigate("/(tabs)/profile")}
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: 28,
-            marginLeft: 4,
-            backgroundColor: colors.yellow,
-            alignItems: "center",
-            justifyContent: "center",
-            overflow: "hidden",
-          }}
-        >
-          {avatarUri ? (
-            <Image
-              source={{ uri: avatarUri }}
-              style={{ width: 56, height: 56 }}
+        {actions && (
+          <>
+            <HeaderIcon
+              label="Tìm nội dung học"
+              icon={Search}
+              onPress={() => router.push("/search")}
             />
-          ) : (
-            <UserRound color={colors.navy} size={26} />
-          )}
-        </Pressable>
+            <NotificationBell />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Hồ sơ của bạn"
+              onPress={() => router.navigate("/(tabs)/profile")}
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: 28,
+                marginLeft: 4,
+                backgroundColor: colors.yellow,
+                alignItems: "center",
+                justifyContent: "center",
+                overflow: "hidden",
+              }}
+            >
+              {avatarUri ? (
+                <Image
+                  source={{ uri: avatarUri }}
+                  style={{ width: 56, height: 56 }}
+                />
+              ) : (
+                <UserRound color={colors.navy} size={26} />
+              )}
+            </Pressable>
+          </>
+        )}
       </View>
       <Text
         numberOfLines={1}

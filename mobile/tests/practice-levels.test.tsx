@@ -152,3 +152,15 @@ it("hides the AI suggestion when it cannot load", async () => {
   await screen.findByText("Luyện Level 3");
   expect(screen.queryByText("Gợi ý cho bạn")).toBeNull();
 });
+
+it("has no search, notification or profile shortcuts in its header, only the back pill", async () => {
+  await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <PracticeLevels />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByLabelText(/Quay lại/)).toBeTruthy();
+  expect(screen.queryByLabelText("Tìm nội dung học")).toBeNull();
+  expect(screen.queryByLabelText("Hồ sơ của bạn")).toBeNull();
+  expect(screen.queryByLabelText(/Thông báo/)).toBeNull();
+});

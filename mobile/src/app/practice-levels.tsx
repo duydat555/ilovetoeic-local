@@ -90,6 +90,7 @@ export default function PracticeLevels() {
       subtitle="Chọn độ khó phù hợp, vững từng Part"
       avatarUri={user?.avatar}
       back="Luyện tập"
+      actions={false}
     >
       <Block>
         {flags.loading ? (

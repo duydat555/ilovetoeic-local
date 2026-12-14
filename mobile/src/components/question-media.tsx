@@ -219,7 +219,6 @@ export function QuestionAudio({
                 label: v === 1 ? "1x · Bình thường" : `${v}x`,
               }))}
               onChange={changeSpeed}
-              style={{ minWidth: 150 }}
             />
           </View>
         )}

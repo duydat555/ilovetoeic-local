@@ -68,14 +68,24 @@ it("shows server feedback for the last answer and can start over", async () => {
       <Placement />
     </QueryClientProvider>,
   );
-  await fireEvent.press(await screen.findByText("A. one"));
+  await fireEvent.press(await screen.findByLabelText("A. one"));
+  expect(
+    screen.getByLabelText("A. one").props.accessibilityState,
+  ).toMatchObject({
+    selected: true,
+  });
+  expect(
+    screen.getByLabelText("B. two").props.accessibilityState,
+  ).toMatchObject({
+    selected: false,
+  });
   await fireEvent.press(screen.getByText("Câu tiếp theo"));
   expect(await screen.findByText("Chưa đúng, đáp án là C")).toBeTruthy();
   expect(JSON.parse(String(mockApi.mock.calls[1][1]?.body))).toEqual({
     part: 5,
     history: [{ question_id: "p1", selected: "A" }],
   });
-  await fireEvent.press(screen.getByText("C. three"));
+  await fireEvent.press(screen.getByLabelText("C. three"));
   await fireEvent.press(screen.getByText("Câu tiếp theo"));
   expect(await screen.findByText("Điểm bắt đầu: Level 4")).toBeTruthy();
   expect(screen.getByText("Chính xác!")).toBeTruthy();

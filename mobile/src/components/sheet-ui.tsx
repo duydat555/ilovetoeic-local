@@ -179,6 +179,7 @@ export function PickRow({
       )}
       <View style={{ flex: 1, gap: 2 }}>
         <Text
+          numberOfLines={2}
           style={{
             fontFamily: fonts.medium,
             fontSize: 17,
@@ -191,6 +192,7 @@ export function PickRow({
         </Text>
         {!!note && (
           <Text
+            numberOfLines={2}
             style={{
               fontFamily: fonts.regular,
               fontSize: 13,

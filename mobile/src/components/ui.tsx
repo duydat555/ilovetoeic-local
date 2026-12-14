@@ -23,16 +23,28 @@ import { errorMessage } from "../core/api";
 export function Title({
   children,
   small = false,
-}: React.PropsWithChildren<{ small?: boolean }>) {
-  return <Text style={small ? s.titleSmall : s.title}>{children}</Text>;
+  lines,
+}: React.PropsWithChildren<{ small?: boolean; lines?: number }>) {
+  return (
+    <Text numberOfLines={lines} style={small ? s.titleSmall : s.title}>
+      {children}
+    </Text>
+  );
 }
 export function Copy({
   children,
   muted = false,
   small = false,
-}: React.PropsWithChildren<{ muted?: boolean; small?: boolean }>) {
+  lines,
+}: React.PropsWithChildren<{
+  muted?: boolean;
+  small?: boolean;
+  /** Longest the text may get before it is cut with an ellipsis; unlimited by default. */
+  lines?: number;
+}>) {
   return (
     <Text
+      numberOfLines={lines}
       style={[s.copy, muted && { color: c.muted }, small && { fontSize: 12 }]}
     >
       {children}

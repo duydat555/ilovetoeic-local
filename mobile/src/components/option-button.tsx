@@ -5,7 +5,8 @@ import { CircleCheck, CircleX } from "lucide-react-native";
 import { PressableScale as Pressable } from "./motion";
 import { colors, fonts } from "../core/theme";
 
-export type OptionState = "idle" | "right" | "wrong" | "dim" | "out";
+/** `picked` = chosen but not graded yet (placement, surveys): selectable again, no right/wrong colours. */
+export type OptionState = "idle" | "picked" | "right" | "wrong" | "dim" | "out";
 export function OptionButton({
   label,
   prefix,
@@ -53,14 +54,18 @@ export function OptionButton({
       ? colors.softGreen
       : state === "wrong"
         ? colors.softRed
-        : colors.canvas;
+        : state === "picked"
+          ? colors.blue
+          : colors.canvas;
   const border =
     state === "right"
       ? colors.green
       : state === "wrong"
         ? colors.red
-        : "transparent";
-  const disabled = state !== "idle";
+        : state === "picked"
+          ? colors.navy
+          : "transparent";
+  const disabled = state !== "idle" && state !== "picked";
   return (
     <Animated.View
       style={{
@@ -79,7 +84,8 @@ export function OptionButton({
         accessibilityLabel={a11yLabel ?? label}
         accessibilityState={{
           disabled,
-          selected: state === "wrong" || state === "right",
+          selected:
+            state === "wrong" || state === "right" || state === "picked",
         }}
         disabled={disabled}
         onPress={onPress}
@@ -109,7 +115,9 @@ export function OptionButton({
                   ? colors.green
                   : state === "wrong"
                     ? colors.red
-                    : colors.white,
+                    : state === "picked"
+                      ? colors.navy
+                      : colors.white,
               alignItems: "center",
               justifyContent: "center",
             }}
@@ -119,7 +127,7 @@ export function OptionButton({
                 fontFamily: fonts.bold,
                 fontSize: 14,
                 color:
-                  state === "right" || state === "wrong"
+                  state === "right" || state === "wrong" || state === "picked"
                     ? "white"
                     : colors.navy,
               }}

@@ -242,8 +242,10 @@ function SessionCard({
         {s.startTime.slice(0, 5)} · {s.minutes} phút ·{" "}
         {s.activityLabel || activityLabel(s.activity)}
       </Copy>
-      <Title small>{s.title}</Title>
-      {!!s.note && <Copy>{s.note}</Copy>}
+      <Title small lines={2}>
+        {s.title}
+      </Title>
+      {!!s.note && <Copy lines={3}>{s.note}</Copy>}
       <Copy muted>
         {STATUS_TEXT[s.status] ?? STATUS_TEXT.planned}
         {s.status === "done" && s.autoCompleted ? " · tự ghi nhận" : ""}

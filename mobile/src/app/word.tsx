@@ -322,6 +322,8 @@ export function WordForm({
             compact
             style={onCard}
             label="Nghĩa tiếng Việt"
+            multiline
+            lines={2}
             value={value.meaningVi}
             placeholder="Bắt buộc"
             onChangeText={(meaningVi) => setValue({ ...value, meaningVi })}

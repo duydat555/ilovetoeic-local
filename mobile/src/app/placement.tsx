@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Detail, LoadState, json } from "../components/detail";
 import { Copy, Title, Button, Card } from "../components/ui";
 import { HtmlContent } from "../components/html-content";
+import { OptionButton } from "../components/option-button";
 import { api } from "../core/api";
 import { colors } from "../core/theme";
 import { useSession } from "../core/session";
@@ -85,15 +86,14 @@ export default function Placement() {
               </Copy>
               <HtmlContent html={q.data.question.text} />
               {Object.entries(q.data.question.options).map(([letter, text]) => (
-                <Card
+                <OptionButton
                   key={letter}
-                  color={selected === letter ? colors.blue : colors.canvas}
+                  prefix={letter}
+                  label={text}
+                  a11yLabel={`${letter}. ${text}`}
+                  state={selected === letter ? "picked" : "idle"}
                   onPress={() => setSelected(letter)}
-                >
-                  <Copy>
-                    {letter}. {text}
-                  </Copy>
-                </Card>
+                />
               ))}
               <Button
                 title="Câu tiếp theo"

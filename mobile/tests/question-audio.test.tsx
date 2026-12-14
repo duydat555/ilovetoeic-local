@@ -60,15 +60,15 @@ describe("QuestionAudio", () => {
 
   it("jumps to the touched spot and to the released spot when dragging", async () => {
     await render(<QuestionAudio uri="a.mp3" />);
-    await layout(200);
+    await layout(220);
     await fireEvent(bar(), "responderGrant", {
-      nativeEvent: { locationX: 50 },
+      nativeEvent: { locationX: 60 },
     });
     await fireEvent(bar(), "responderMove", {
-      nativeEvent: { locationX: 100 },
+      nativeEvent: { locationX: 110 },
     });
     await fireEvent(bar(), "responderRelease", {
-      nativeEvent: { locationX: 150 },
+      nativeEvent: { locationX: 160 },
     });
     expect(mockPlayer.seekTo).toHaveBeenCalledTimes(1);
     expect(mockPlayer.seekTo).toHaveBeenCalledWith(90); // 75% of 120 s
@@ -90,9 +90,9 @@ describe("QuestionAudio", () => {
     mockStatus = { ...mockStatus, currentTime: 40 };
     await render(<QuestionAudio uri="a.mp3" start={30} end={50} />);
     expect(screen.getByText("0:10 / 0:20")).toBeTruthy();
-    await layout(200);
+    await layout(220);
     await fireEvent(bar(), "responderRelease", {
-      nativeEvent: { locationX: 100 },
+      nativeEvent: { locationX: 110 },
     });
     expect(mockPlayer.seekTo).toHaveBeenLastCalledWith(40); // 30 + half of 20 s
   });
@@ -125,9 +125,9 @@ describe("QuestionAudio", () => {
     await render(<QuestionAudio uri="a.mp3" locked />);
     await act(async () => undefined);
     expect(screen.queryByLabelText(/^Tốc độ phát/)).toBeNull();
-    await layout(200);
+    await layout(220);
     await fireEvent(bar(), "responderRelease", {
-      nativeEvent: { locationX: 100 },
+      nativeEvent: { locationX: 110 },
     });
     expect(mockPlayer.seekTo).not.toHaveBeenCalled();
     expect(mockPlayer.setPlaybackRate).not.toHaveBeenCalledWith(1.25);

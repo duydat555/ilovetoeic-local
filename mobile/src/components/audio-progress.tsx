@@ -61,8 +61,12 @@ export function AudioProgress({
       useNativeDriver: true,
     }).start();
   }, [grow, drag, reduce]);
+  // The thumb stays inside the bar: the track is inset by half a thumb on each side.
+  const usable = Math.max(0, width - THUMB);
   const at = (e: GestureResponderEvent) =>
-    width > 0 ? Math.min(1, Math.max(0, e.nativeEvent.locationX / width)) : 0;
+    usable > 0
+      ? Math.min(1, Math.max(0, (e.nativeEvent.locationX - THUMB / 2) / usable))
+      : 0;
   const shown = drag ?? fraction;
   const seconds = Math.floor(shown * duration);
   const total = Math.floor(duration);
@@ -98,7 +102,7 @@ export function AudioProgress({
         onSeek(f * duration);
       }}
       onResponderTerminate={() => setDrag(null)}
-      style={{ height: 44, justifyContent: "center" }}
+      style={{ height: 40, justifyContent: "center" }}
     >
       <View
         style={{
@@ -106,6 +110,7 @@ export function AudioProgress({
           borderRadius: TRACK / 2,
           backgroundColor: "#D5DBE8",
           overflow: "hidden",
+          marginHorizontal: THUMB / 2,
         }}
       >
         <Animated.View
@@ -116,7 +121,7 @@ export function AudioProgress({
               {
                 translateX: Animated.multiply(
                   Animated.subtract(fill, 1),
-                  width,
+                  usable,
                 ),
               },
             ],
@@ -128,7 +133,7 @@ export function AudioProgress({
           pointerEvents="none"
           style={{
             position: "absolute",
-            left: -THUMB / 2,
+            left: 0,
             width: THUMB,
             height: THUMB,
             borderRadius: THUMB / 2,
@@ -139,7 +144,9 @@ export function AudioProgress({
             transform: [
               {
                 translateX:
-                  drag !== null ? drag * width : Animated.multiply(fill, width),
+                  drag !== null
+                    ? drag * usable
+                    : Animated.multiply(fill, usable),
               },
               {
                 scale: grow.interpolate({

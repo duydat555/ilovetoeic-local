@@ -346,6 +346,8 @@ export function SelectField<T extends string | number>({
             borderRadius: 14,
             flexDirection: "row",
             alignItems: "center",
+            // Value on the left, arrow on the right, however wide the field is made.
+            justifyContent: "space-between",
             gap: 6,
             backgroundColor: colors.canvas,
             borderWidth: 1,

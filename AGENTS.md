@@ -32,6 +32,7 @@ Chi tiết theo từng mảng được tách trong `docs/agents/`. Dựa vào lo
 - Không deploy lên VPS, không cấu hình dịch vụ production, không kết nối DB production. Workflow deploy đã tắt (`.github/workflows/deploy.yml.disabled`).
 - Chỉ push lên `duydat555/ilovetoeic-local` và chỉ khi được yêu cầu. Repo này là **public**: không commit secret, `.env`, keystore/`.p12`, dump DB hay token.
 - DB local được import từ dump của dự án gốc nên có thể chứa email người dùng thật: không commit dump, không đưa dữ liệu ra ngoài. Backend hiện được mở ra internet qua Tailscale Funnel cổng 8443 cho app mobile (`https://mac-mini-cua-le.tailaac89a.ts.net:8443`); tắt bằng `tailscale funnel --https=8443 off` khi không cần.
+- Giao diện mobile phải được soi bằng ảnh phóng to theo checklist (padding đều, khoảng cách, dàn hai đầu, cắt chữ, đồng nhất với thành phần anh em) ở mọi trạng thái trước khi bàn giao; lỗi bố cục lặp lại phải thành luật trong `mobile/tests/helpers/ui-audit.ts`, xem `docs/agents/mobile-app.md` mục "Quy tắc kiểm chứng".
 - Không được kết luận "đã hoạt động" chỉ vì code xong: mọi sửa lỗi/tính năng mobile phải có test kiểm chứng (đỏ khi bỏ bản sửa) và chạy thật trên máy ảo, xem `docs/agents/mobile-app.md` mục "Quy tắc kiểm chứng".
 - Không hardcode secret/API key/password vào code hoặc commit. Nếu phát hiện secret bị lộ, báo ngay và đề xuất rotate.
 - Trước khi merge, phải chạy `npm run build` (client) và kiểm tra server khởi động được không lỗi (có thể chạy trong container, xem `docs/agents/local-docker.md`).

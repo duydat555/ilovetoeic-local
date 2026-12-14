@@ -139,7 +139,7 @@ export function QuestionAudio({
   };
   return (
     <GlassControls>
-      <View style={{ gap: 4 }}>
+      <View style={{ gap: 0 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
           <Pressable
             accessibilityRole="button"

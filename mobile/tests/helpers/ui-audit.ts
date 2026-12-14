@@ -61,6 +61,49 @@ export function auditTree(tree: Node | Node[] | null): Finding[] {
         if (!p.accessibilityRole && !p.role)
           out.push({ rule: "touch-no-role", detail: `"${name}" missing role` });
       }
+      // Layout: a wide tappable row that holds text and an icon must spread them (value left, arrow
+      // right), otherwise the icon hugs the text and the field looks broken.
+      const kids = (n.children ?? []).filter(
+        (c): c is Node => typeof c !== "string",
+      );
+      const wide =
+        num(st.minWidth) !== undefined ||
+        num(st.width) !== undefined ||
+        st.flex === 1 ||
+        st.flexGrow === 1;
+      if (
+        typeof p.onClick === "function" &&
+        st.flexDirection === "row" &&
+        wide &&
+        kids.some((c) => c.type === "Text") &&
+        kids.some((c) => c.type === "RNSVGSvgView") &&
+        ![
+          "space-between",
+          "center",
+          "space-around",
+          "space-evenly",
+          "flex-end",
+        ].includes(String(st.justifyContent))
+      )
+        out.push({
+          rule: "row-not-spread",
+          detail: `"${textOf(n).trim().slice(0, 40)}" icon hugs the text in a wide row`,
+        });
+      // A filled card must be padded evenly top and bottom (footers that dock to the safe area
+      // set bottom padding on purpose and have no background of their own).
+      const pt = num(st.paddingTop ?? st.paddingVertical ?? st.padding);
+      const pb = num(st.paddingBottom ?? st.paddingVertical ?? st.padding);
+      if (
+        st.backgroundColor &&
+        st.borderRadius &&
+        pt !== undefined &&
+        pb !== undefined &&
+        Math.abs(pt - pb) >= 8
+      )
+        out.push({
+          rule: "padding-lopsided",
+          detail: `card padding top ${pt} / bottom ${pb}`,
+        });
       if (n.type === "Text") {
         const t = textOf(n);
         if (BAD_TEXT.test(t))

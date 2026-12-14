@@ -205,6 +205,15 @@ export default function RootLayout() {
             name="listening-notes"
             options={{ title: "Ghi chú của tôi" }}
           />
+          {/* Opened from the assistant formSheet: a plain push would stack as an offset card and push the start button off-screen. */}
+          <Stack.Screen
+            name="voice-conversation"
+            options={{
+              presentation: "fullScreenModal",
+              headerShown: false,
+              statusBarStyle: "light",
+            }}
+          />
           <Stack.Screen
             name="ranking-identity"
             options={{

@@ -2,10 +2,13 @@ import React, { useEffect, useRef, useReducer, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   AppState,
+  KeyboardAvoidingView,
   Platform,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import {
@@ -16,6 +19,7 @@ import {
   usePreventRemove,
 } from "expo-router";
 import {
+  ArrowUp,
   Captions,
   CaptionsOff,
   ChevronLeft,
@@ -52,11 +56,29 @@ import { pcmOutput } from "../../modules/toeic-native";
 import {
   voiceReducer,
   initialVoiceState,
+  hasConversation,
   type AgentState,
   type ServerEvent,
 } from "../features/voice-reducer";
 
 const OPEN = 1;
+const MAX_TEXT = 500;
+
+/** 75 -> "1:15" */
+export const formatClock = (total: number) => {
+  const s = Math.max(0, Math.floor(total));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+/** Loudness 0..1 of a PCM16 frame (RMS, lightly boosted so ordinary speech moves the orb). */
+export function pcmLevel(buf: ArrayBuffer): number {
+  const n = Math.floor(buf.byteLength / 2);
+  if (!n) return 0;
+  const samples = new Int16Array(buf, 0, n);
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += samples[i] * samples[i];
+  return Math.min(1, (Math.sqrt(sum / n) / 32768) * 5);
+}
 
 export default function VoiceConversation() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -81,6 +103,22 @@ export default function VoiceConversation() {
     setSettings(next);
     void saveVoiceSettings(user?.id, next);
   };
+  const [noMic, setNoMic] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const [draft, setDraft] = useState("");
+  const [closing, setClosing] = useState(false);
+  const [level] = useState(() => new Animated.Value(0));
+  const lastLevel = useRef(0);
+  const pushLevel = (buf: ArrayBuffer) => {
+    const now = Date.now();
+    if (now - lastLevel.current < 70) return;
+    lastLevel.current = now;
+    Animated.timing(level, {
+      toValue: pcmLevel(buf),
+      duration: 90,
+      useNativeDriver: true,
+    }).start();
+  };
   const socket = useRef<WebSocket | null>(null);
   const muted = useRef(false);
   const agent = useRef<AgentState>("idle");
@@ -91,6 +129,7 @@ export default function VoiceConversation() {
   }, [state.agent]);
   const mic = useNativeMic((pcm) => {
     if (muted.current) return;
+    pushLevel(pcm);
     // Android has no echo cancellation on this capture path yet, so the assistant would hear itself:
     // hold the uplink while it speaks (interim; the learner cannot interrupt on Android).
     if (Platform.OS === "android" && agent.current === "ai-speaking") return;
@@ -98,6 +137,7 @@ export default function VoiceConversation() {
   });
   const stopAll = () => {
     mic.stop();
+    level.setValue(0);
     const ws = socket.current;
     socket.current = null;
     if (ws) {
@@ -133,6 +173,15 @@ export default function VoiceConversation() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const live = ["connecting", "live", "ending"].includes(state.phase);
+  useEffect(() => {
+    if (state.phase !== "live") return;
+    const from = Date.now();
+    const id = setInterval(
+      () => setSeconds(Math.floor((Date.now() - from) / 1000)),
+      500,
+    );
+    return () => clearInterval(id);
+  }, [state.phase]);
   usePreventRemove(live, ({ repeat }) =>
     Alert.alert(
       "Kết thúc cuộc trò chuyện?",
@@ -152,17 +201,20 @@ export default function VoiceConversation() {
     ),
   );
   const start = async () => {
-    const blocked = micBlockedReason();
-    if (blocked) {
-      dispatch({ type: "local_error", message: blocked, code: "mic" });
-      return;
-    }
+    // A phone without a usable microphone (the iOS Simulator) still talks: the learner types and the
+    // assistant answers aloud. The microphone itself is never touched there (it crashes the app).
+    const textOnly = !!micBlockedReason();
+    setNoMic(textOnly);
+    setSeconds(0);
+    setDraft("");
     dispatch({ type: "connect" });
-    let granted = false;
-    try {
-      granted = await requestMicPermission();
-    } catch {
-      granted = false;
+    let granted = textOnly;
+    if (!textOnly) {
+      try {
+        granted = await requestMicPermission();
+      } catch {
+        granted = false;
+      }
     }
     if (!alive.current) return;
     if (!granted) {
@@ -181,17 +233,19 @@ export default function VoiceConversation() {
             settings: toStartSettings(settings, id),
           }),
         );
-        mic.start().catch((e) => {
-          stopAll();
-          dispatch({
-            type: "local_error",
-            message: errorMessage(e) || MIC_DENIED,
-            code: "mic",
+        if (!textOnly)
+          mic.start().catch((e) => {
+            stopAll();
+            dispatch({
+              type: "local_error",
+              message: errorMessage(e) || MIC_DENIED,
+              code: "mic",
+            });
           });
-        });
       };
       ws.onmessage = (e) => {
         if (e.data instanceof ArrayBuffer) {
+          pushLevel(e.data.slice(4));
           void pcmOutput.enqueue(base64(e.data.slice(4))).catch((error) => {
             stopAll();
             dispatch({
@@ -233,6 +287,12 @@ export default function VoiceConversation() {
     }
   };
   const finish = () => {
+    // Nothing was said: there is no review to wait for, so just close the call.
+    if (!hasConversation(state)) {
+      leave();
+      dispatch({ type: "reset" });
+      return;
+    }
     mic.stop();
     void pcmOutput.flush();
     dispatch({ type: "ending" });
@@ -246,6 +306,24 @@ export default function VoiceConversation() {
       });
     }, 100000);
   };
+  const goBack = () =>
+    router.canGoBack() ? router.back() : router.replace("/(tabs)" as never);
+  // "Đóng, không cần tổng kết": drop the call; leave once the leave guard is off.
+  useEffect(() => {
+    if (closing && !live) goBack();
+  }, [closing, live]);
+  const closeWithoutSummary = () => {
+    leave();
+    dispatch({ type: "reset" });
+    setClosing(true);
+  };
+  const sendText = () => {
+    const text = draft.trim();
+    if (!text || socket.current?.readyState !== OPEN) return;
+    void pcmOutput.flush();
+    socket.current.send(JSON.stringify({ type: "text", text }));
+    setDraft("");
+  };
   const labels: Record<string, string> = {
     connecting: "Đang kết nối…",
     listening: "Đang lắng nghe",
@@ -256,8 +334,6 @@ export default function VoiceConversation() {
     idle: "Sẵn sàng",
   };
   const captions = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const goBack = () =>
-    router.canGoBack() ? router.back() : router.replace("/(tabs)" as never);
   const insets = useSafeAreaInsets();
   const mode = MODE_OPTIONS.find((o) => o.value === settings.mode);
   const toggleMute = () => {
@@ -278,7 +354,10 @@ export default function VoiceConversation() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.hero }}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.hero }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
       <Stack.Screen options={{ headerShown: false, statusBarStyle: "light" }} />
       <View
         style={{
@@ -292,6 +371,19 @@ export default function VoiceConversation() {
         <Round label="Quay lại" size={44} onPress={goBack} tone="glass">
           <ChevronLeft color="white" size={24} />
         </Round>
+        {state.phase === "live" && (
+          <Text
+            accessibilityLabel="Thời gian trò chuyện"
+            style={{
+              fontFamily: fonts.medium,
+              fontSize: 16,
+              color: "#DDE5F2",
+              fontVariant: ["tabular-nums"],
+            }}
+          >
+            {formatClock(seconds)}
+          </Text>
+        )}
         <Pressable
           accessibilityRole="button"
           onPress={() => setSettingsOpen(true)}
@@ -346,6 +438,14 @@ export default function VoiceConversation() {
                 </Body>
               </Panel>
             )}
+            {summary.available &&
+              summary.mistakes.length === 0 &&
+              summary.newWords.length === 0 &&
+              !summary.tip && (
+                <Panel>
+                  <Body>Bạn nói khá trơn tru, chưa có điểm nào cần sửa.</Body>
+                </Panel>
+              )}
             {summary.mistakes.length > 0 && (
               <Panel title="Câu nên sửa">
                 {summary.mistakes.map((m, i) => (
@@ -516,7 +616,7 @@ export default function VoiceConversation() {
                 marginTop: 4,
               }}
             >
-              <VoiceOrb state={state.agent} size={200} />
+              <VoiceOrb state={state.agent} size={200} level={level} />
             </View>
 
             <View style={{ flex: 1, paddingHorizontal: 20 }}>
@@ -574,6 +674,20 @@ export default function VoiceConversation() {
                     {mode?.hint}
                   </Text>
                 </View>
+              )}
+              {noMic && live && (
+                <Text
+                  style={{
+                    textAlign: "center",
+                    fontFamily: fonts.regular,
+                    fontSize: 13,
+                    lineHeight: 18,
+                    color: "#B9C6E0",
+                  }}
+                >
+                  Máy này không có micro nên bạn gõ câu hỏi ở dưới, trợ lý vẫn
+                  trả lời bằng giọng nói.
+                </Text>
               )}
               {Platform.OS === "android" && live && (
                 <Text
@@ -681,59 +795,177 @@ export default function VoiceConversation() {
               }}
             >
               {live ? (
-                <View
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-around",
-                    alignItems: "flex-start",
-                  }}
-                >
-                  <Control label={state.muted ? "Bật micro" : "Tắt micro"}>
-                    <Round
-                      label={state.muted ? "Bật micro" : "Tắt micro"}
-                      size={64}
-                      tone={state.muted ? "white" : "glass"}
-                      onPress={toggleMute}
+                <View style={{ gap: 14 }}>
+                  {state.phase === "live" && (
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                      }}
                     >
-                      {state.muted ? (
-                        <MicOff color={colors.navy} size={26} />
-                      ) : (
-                        <Mic color="white" size={26} />
+                      <TextInput
+                        accessibilityLabel="Gõ câu hỏi cho trợ lý"
+                        value={draft}
+                        onChangeText={(v) => setDraft(v.slice(0, MAX_TEXT))}
+                        onSubmitEditing={sendText}
+                        returnKeyType="send"
+                        maxLength={MAX_TEXT}
+                        autoComplete="off"
+                        placeholder="Hoặc gõ câu hỏi ở đây"
+                        placeholderTextColor="#B9C6E0"
+                        style={{
+                          flex: 1,
+                          minHeight: 48,
+                          paddingHorizontal: 18,
+                          borderRadius: 24,
+                          backgroundColor: GLASS,
+                          color: "white",
+                          fontFamily: fonts.regular,
+                          fontSize: 16,
+                        }}
+                      />
+                      {!!draft.trim() && (
+                        <Round
+                          label="Gửi câu hỏi"
+                          size={48}
+                          tone="white"
+                          onPress={sendText}
+                        >
+                          <ArrowUp color={colors.navy} size={22} />
+                        </Round>
                       )}
-                    </Round>
-                  </Control>
-                  <Control label="Kết thúc">
-                    <Round
-                      label="Kết thúc cuộc trò chuyện"
-                      size={72}
-                      tone="red"
-                      disabled={state.phase === "ending"}
-                      onPress={finish}
-                    >
-                      <PhoneOff color="white" size={28} />
-                    </Round>
-                  </Control>
-                  <Control
-                    label={settings.captions ? "Ẩn phụ đề" : "Hiện phụ đề"}
+                    </View>
+                  )}
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      justifyContent: "space-around",
+                      alignItems: "flex-start",
+                    }}
                   >
-                    <Round
+                    {!noMic && (
+                      <Control label={state.muted ? "Bật micro" : "Tắt micro"}>
+                        <Round
+                          label={state.muted ? "Bật micro" : "Tắt micro"}
+                          size={64}
+                          tone={state.muted ? "white" : "glass"}
+                          onPress={toggleMute}
+                        >
+                          {state.muted ? (
+                            <MicOff color={colors.navy} size={26} />
+                          ) : (
+                            <Mic color="white" size={26} />
+                          )}
+                        </Round>
+                      </Control>
+                    )}
+                    <Control label="Kết thúc">
+                      <Round
+                        label="Kết thúc cuộc trò chuyện"
+                        size={72}
+                        tone="red"
+                        disabled={state.phase === "ending"}
+                        onPress={finish}
+                      >
+                        <PhoneOff color="white" size={28} />
+                      </Round>
+                    </Control>
+                    <Control
                       label={settings.captions ? "Ẩn phụ đề" : "Hiện phụ đề"}
-                      size={64}
-                      tone={settings.captions ? "glass" : "white"}
-                      onPress={() =>
-                        changeSettings({
-                          ...settings,
-                          captions: !settings.captions,
-                        })
-                      }
                     >
-                      {settings.captions ? (
-                        <Captions color="white" size={26} />
-                      ) : (
-                        <CaptionsOff color={colors.navy} size={26} />
-                      )}
-                    </Round>
-                  </Control>
+                      <Round
+                        label={settings.captions ? "Ẩn phụ đề" : "Hiện phụ đề"}
+                        size={64}
+                        tone={settings.captions ? "glass" : "white"}
+                        onPress={() =>
+                          changeSettings({
+                            ...settings,
+                            captions: !settings.captions,
+                          })
+                        }
+                      >
+                        {settings.captions ? (
+                          <Captions color="white" size={26} />
+                        ) : (
+                          <CaptionsOff color={colors.navy} size={26} />
+                        )}
+                      </Round>
+                    </Control>
+                  </View>
+                  {state.phase === "ending" && (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={closeWithoutSummary}
+                      style={{
+                        minHeight: 44,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontFamily: fonts.medium,
+                          fontSize: 15,
+                          color: "#DDE5F2",
+                          textDecorationLine: "underline",
+                        }}
+                      >
+                        Đóng, không cần tổng kết
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              ) : state.phase === "error" ? (
+                <View style={{ flexDirection: "row", gap: 12 }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={goBack}
+                    style={{
+                      flex: 1,
+                      minHeight: 56,
+                      borderRadius: 28,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: GLASS,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: fonts.medium,
+                        fontSize: 16,
+                        color: "white",
+                      }}
+                    >
+                      Đóng
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Thử lại"
+                    onPress={() => void start()}
+                    style={{
+                      flex: 1.6,
+                      minHeight: 56,
+                      borderRadius: 28,
+                      flexDirection: "row",
+                      gap: 8,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: colors.yellow,
+                    }}
+                  >
+                    <RotateCcw color={colors.navy} size={20} />
+                    <Text
+                      style={{
+                        fontFamily: fonts.bold,
+                        fontSize: 17,
+                        color: colors.navy,
+                      }}
+                    >
+                      Thử lại
+                    </Text>
+                  </Pressable>
                 </View>
               ) : (
                 <Pressable
@@ -777,7 +1009,7 @@ export default function VoiceConversation() {
         onChange={changeSettings}
         onClose={() => setSettingsOpen(false)}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

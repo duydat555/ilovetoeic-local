@@ -250,6 +250,16 @@ it("shows call controls while live and a readable summary at the end", async () 
     value: true,
   });
   expect(screen.getByLabelText("Bật micro")).toBeTruthy();
+  await act(async () =>
+    ws.onmessage?.({
+      data: JSON.stringify({
+        type: "transcript",
+        final: true,
+        text: "I go to work",
+        source: "voice",
+      }),
+    }),
+  );
   await fireEvent.press(screen.getByLabelText("Kết thúc cuộc trò chuyện"));
   await act(async () =>
     ws.onmessage?.({
@@ -280,17 +290,180 @@ it("the back button goes back, or to the home tabs when opened without history",
   expect(mockRouter.replace).toHaveBeenCalledWith("/(tabs)");
 });
 
-it("never starts the microphone on the iOS Simulator (it crashes the app there)", async () => {
+it("on the iOS Simulator the talk still works by typing, and the microphone is never started", async () => {
   mockIsDevice = false;
   await render(<VoiceConversation />);
   await fireEvent.press(screen.getByText("Bắt đầu trò chuyện"));
-  expect(mockLog).toEqual([]);
-  expect(FakeSocket.instances).toHaveLength(0);
+  // No permission prompt and no recording mode: that is what crashes the Simulator.
+  expect(mockLog).toEqual(["socket"]);
   expect(mockAudioMode).not.toHaveBeenCalledWith({
     allowsRecording: true,
     playsInSilentMode: true,
   });
-  expect(screen.getByText(/Máy ảo iPhone không có micro/)).toBeTruthy();
+  const ws = FakeSocket.instances[0];
+  ws.readyState = 1;
+  await act(async () => ws.onopen?.());
+  expect(JSON.parse(ws.sent[0] as string).type).toBe("start");
+  expect(mockAudioMode).not.toHaveBeenCalledWith({
+    allowsRecording: true,
+    playsInSilentMode: true,
+  });
+  await act(async () =>
+    ws.onmessage?.({
+      data: JSON.stringify({ type: "state", value: "listening" }),
+    }),
+  );
+  expect(screen.getByText(/Máy này không có micro/)).toBeTruthy();
+  expect(screen.queryByLabelText("Tắt micro")).toBeNull();
+  await fireEvent.changeText(
+    screen.getByLabelText("Gõ câu hỏi cho trợ lý"),
+    "  What is since?  ",
+  );
+  await fireEvent.press(screen.getByLabelText("Gửi câu hỏi"));
+  expect(JSON.parse(ws.sent.at(-1) as string)).toEqual({
+    type: "text",
+    text: "What is since?",
+  });
+  expect(screen.getByLabelText("Gõ câu hỏi cho trợ lý").props.value).toBe("");
+});
+
+it("lets a learner with a microphone type a question too", async () => {
+  await render(<VoiceConversation />);
+  await fireEvent.press(screen.getByText("Bắt đầu trò chuyện"));
+  const ws = FakeSocket.instances[0];
+  ws.readyState = 1;
+  await act(async () => ws.onopen?.());
+  await act(async () =>
+    ws.onmessage?.({
+      data: JSON.stringify({ type: "state", value: "listening" }),
+    }),
+  );
+  expect(screen.queryByLabelText("Gửi câu hỏi")).toBeNull();
+  await fireEvent.changeText(
+    screen.getByLabelText("Gõ câu hỏi cho trợ lý"),
+    "Explain for",
+  );
+  await fireEvent.press(screen.getByLabelText("Gửi câu hỏi"));
+  expect(JSON.parse(ws.sent.at(-1) as string)).toEqual({
+    type: "text",
+    text: "Explain for",
+  });
+});
+
+it("shows a running clock while live", async () => {
+  jest.useFakeTimers();
+  try {
+    await render(<VoiceConversation />);
+    await fireEvent.press(screen.getByText("Bắt đầu trò chuyện"));
+    const ws = FakeSocket.instances[0];
+    ws.readyState = 1;
+    await act(async () => ws.onopen?.());
+    await act(async () =>
+      ws.onmessage?.({
+        data: JSON.stringify({ type: "state", value: "listening" }),
+      }),
+    );
+    expect(screen.getByLabelText("Thời gian trò chuyện")).toHaveTextContent(
+      "0:00",
+    );
+    await act(async () => jest.advanceTimersByTime(75_000));
+    expect(screen.getByLabelText("Thời gian trò chuyện")).toHaveTextContent(
+      "1:15",
+    );
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it("ending a call where nothing was said closes it at once, without waiting for a review", async () => {
+  await render(<VoiceConversation />);
+  await fireEvent.press(screen.getByText("Bắt đầu trò chuyện"));
+  const ws = FakeSocket.instances[0];
+  ws.readyState = 1;
+  await act(async () => ws.onopen?.());
+  await act(async () =>
+    ws.onmessage?.({
+      data: JSON.stringify({ type: "state", value: "listening" }),
+    }),
+  );
+  await fireEvent.press(screen.getByLabelText("Kết thúc cuộc trò chuyện"));
+  expect(ws.closed).toBe(true);
+  expect(screen.getByText("Bắt đầu trò chuyện")).toBeTruthy();
+  expect(screen.queryByText("Đóng, không cần tổng kết")).toBeNull();
+});
+
+it("while the review is being written the learner can close without it", async () => {
+  await render(<VoiceConversation />);
+  await fireEvent.press(screen.getByText("Bắt đầu trò chuyện"));
+  const ws = FakeSocket.instances[0];
+  ws.readyState = 1;
+  await act(async () => ws.onopen?.());
+  await act(async () =>
+    ws.onmessage?.({
+      data: JSON.stringify({ type: "state", value: "listening" }),
+    }),
+  );
+  await act(async () =>
+    ws.onmessage?.({
+      data: JSON.stringify({
+        type: "transcript",
+        final: true,
+        text: "Hello",
+        source: "voice",
+      }),
+    }),
+  );
+  await fireEvent.press(screen.getByLabelText("Kết thúc cuộc trò chuyện"));
+  await fireEvent.press(screen.getByText("Đóng, không cần tổng kết"));
+  expect(ws.closed).toBe(true);
+  expect(mockRouter.back).toHaveBeenCalled();
+});
+
+it("a failed connection offers Thử lại and Đóng", async () => {
+  await render(<VoiceConversation />);
+  await fireEvent.press(screen.getByText("Bắt đầu trò chuyện"));
+  const ws = FakeSocket.instances[0];
+  await act(async () => ws.onerror?.());
+  expect(screen.getByText(/Chưa kết nối được cuộc trò chuyện/)).toBeTruthy();
+  await fireEvent.press(screen.getByText("Đóng"));
+  expect(mockRouter.back).toHaveBeenCalled();
+  await fireEvent.press(screen.getByLabelText("Thử lại"));
+  expect(FakeSocket.instances).toHaveLength(2);
+});
+
+it("says so when the review found nothing to correct", async () => {
+  await render(<VoiceConversation />);
+  await fireEvent.press(screen.getByText("Bắt đầu trò chuyện"));
+  const ws = FakeSocket.instances[0];
+  ws.readyState = 1;
+  await act(async () => ws.onopen?.());
+  await act(async () =>
+    ws.onmessage?.({
+      data: JSON.stringify({
+        type: "transcript",
+        final: true,
+        text: "Hi",
+        source: "voice",
+      }),
+    }),
+  );
+  await fireEvent.press(screen.getByLabelText("Kết thúc cuộc trò chuyện"));
+  await act(async () =>
+    ws.onmessage?.({
+      data: JSON.stringify({
+        type: "summary",
+        duration_seconds: 30,
+        turns: 1,
+        mistakes: [],
+        new_words: [],
+        tip: "",
+        summary_available: true,
+      }),
+    }),
+  );
+  expect(
+    await screen.findByText("Bạn nói khá trơn tru, chưa có điểm nào cần sửa."),
+  ).toBeTruthy();
 });
 
 it("the settings and mode buttons respond before and during a call", async () => {
@@ -309,4 +482,15 @@ it("the settings and mode buttons respond before and during a call", async () =>
       "Các thay đổi về chế độ và giọng nói sẽ áp dụng từ cuộc trò chuyện sau.",
     ),
   ).toBeTruthy();
+});
+
+it("is registered as a full-screen modal so it never opens as an offset card under the assistant sheet", () => {
+  // Opened from the assistant formSheet, a plain push stacks as an offset card and pushes the
+  // start button off the bottom of the screen (it looked like the button did nothing).
+  const layout = require("fs").readFileSync(
+    require("path").join(__dirname, "../src/app/_layout.tsx"),
+    "utf8",
+  ) as string;
+  const block = layout.slice(layout.indexOf('name="voice-conversation"'));
+  expect(block.slice(0, 220)).toMatch(/presentation: "fullScreenModal"/);
 });

@@ -30,9 +30,12 @@ const PULSE: Record<AgentState, { peak: number; ms: number }> = {
 export function VoiceOrb({
   state,
   size = 220,
+  level,
 }: {
   state: AgentState;
   size?: number;
+  /** Loudness 0..1 of whoever is talking; swells the orb on top of the state pulse. */
+  level?: Animated.Value;
 }) {
   const [pulse] = useState(() => new Animated.Value(0));
   const [reduce, setReduce] = useState(false);
@@ -69,10 +72,19 @@ export function VoiceOrb({
     return () => loop.stop();
   }, [pulse, ms, reduce]);
   const scale = (from: number) =>
-    pulse.interpolate({
-      inputRange: [0, 1],
-      outputRange: [1, 1 + (peak - 1) * from],
-    });
+    Animated.multiply(
+      pulse.interpolate({
+        inputRange: [0, 1],
+        outputRange: [1, 1 + (peak - 1) * from],
+      }),
+      level && !reduce
+        ? level.interpolate({
+            inputRange: [0, 1],
+            outputRange: [1, 1 + 0.22 * from],
+            extrapolate: "clamp",
+          })
+        : 1,
+    );
   const core = CORE[state];
   const ring = (ratio: number, alpha: number, depth: number) => (
     <Animated.View

@@ -21,6 +21,7 @@ jest.mock("expo-audio", () => ({
   setAudioModeAsync: (m: object) => mockAudioMode(m),
 }));
 jest.mock("../modules/toeic-native", () => ({
+  callMic: { supported: false },
   pcmOutput: {
     enqueue: jest.fn(async () => undefined),
     flush: jest.fn(async () => undefined),

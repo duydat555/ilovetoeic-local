@@ -96,6 +96,36 @@ class VadTests(unittest.TestCase):
         self.assertEqual(vad.process(silence(100) + tone(40) + silence(600)), [])
 
 
+class QuietMicVadTests(unittest.TestCase):
+    """A phone mic without automatic gain delivers speech far under the configured threshold."""
+
+    def hiss(self, ms, amp=0.0015):
+        return tone(ms, amp)
+
+    def test_quiet_speech_after_quiet_room_is_heard(self):
+        vad = EnergyVAD(min_silence_ms=300, min_speech_ms=100)
+        # RMS of a 0.03 amplitude sine is about 0.021 * 0.7 = 0.0149; use 0.02 -> ~0.014 (< 0.015 before)
+        audio = self.hiss(1500) + tone(600, 0.02) + self.hiss(500)
+        events = []
+        for i in range(0, len(audio), 640):
+            events += vad.process(audio[i:i + 640])
+        self.assertEqual(events, ["speech_start", "speech_end"])
+
+    def test_constant_hiss_is_never_speech(self):
+        vad = EnergyVAD(min_silence_ms=300, min_speech_ms=100)
+        self.assertEqual(vad.process(self.hiss(4000, 0.004)), [])
+
+    def test_loud_noise_floor_keeps_threshold_from_dropping(self):
+        vad = EnergyVAD(min_silence_ms=300, min_speech_ms=100)
+        vad.process(tone(3000, 0.012))  # a noisy room (rms ~0.0085)
+        self.assertGreaterEqual(vad.current_threshold(), 0.0085)
+
+    def test_adaptive_can_be_switched_off(self):
+        vad = EnergyVAD(adaptive=False)
+        vad.process(self.hiss(3000))
+        self.assertEqual(vad.current_threshold(), 0.015)
+
+
 class PersonaAndHintTests(unittest.TestCase):
     def test_hot_tempered_persona_scolds_the_sound_but_keeps_hard_limits(self):
         prompt = build_system_prompt("speaking", "hot_tempered", "instant")

@@ -44,11 +44,8 @@ import {
   type VoiceSettings,
 } from "../features/voice-settings";
 import { useSession } from "../core/session";
-import {
-  useNativeMic,
-  requestMicPermission,
-  MIC_DENIED,
-} from "../audio/use-native-mic";
+import { requestMicPermission, MIC_DENIED } from "../audio/use-native-mic";
+import { useCallMic } from "../audio/use-call-mic";
 import { base64 } from "../audio/pcm";
 import { micBlockedReason } from "../audio/mic-support";
 import { API_URL, getApiToken, errorMessage } from "../core/api";
@@ -127,7 +124,7 @@ export default function VoiceConversation() {
   useEffect(() => {
     agent.current = state.agent;
   }, [state.agent]);
-  const mic = useNativeMic((pcm) => {
+  const mic = useCallMic((pcm) => {
     if (muted.current) return;
     pushLevel(pcm);
     // Android has no echo cancellation on this capture path yet, so the assistant would hear itself:

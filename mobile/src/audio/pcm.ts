@@ -31,3 +31,9 @@ export function joinPcm(chunks: ArrayBuffer[]) {
   }
   return out.buffer;
 }
+export function fromBase64(text: string) {
+  const raw = atob(text);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes.buffer;
+}

@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { Keyboard, Text, View } from "react-native";
-import { act, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import {
   KeyboardSheetAvoiding,
   keyboardOverlap,
@@ -55,6 +55,53 @@ describe("KeyboardSheetAvoiding (iOS)", () => {
       const pad = screen.getByTestId("box-inner").props.style;
       const flat = Array.isArray(pad) ? Object.assign({}, ...pad) : pad;
       expect(Number(flat.paddingBottom)).toBe(324);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("measures again when the sheet changes height while the keyboard is up", async () => {
+    jest.useFakeTimers();
+    try {
+      let change: ((e: unknown) => void) | undefined;
+      jest.spyOn(Keyboard, "addListener").mockImplementation(((
+        name: string,
+        fn: (e: unknown) => void,
+      ) => {
+        if (name === "keyboardWillChangeFrame") change = fn;
+        return { remove: jest.fn() };
+      }) as never);
+      await render(
+        <KeyboardSheetAvoiding testID="box" style={{ flex: 1 }}>
+          <Text>content</Text>
+        </KeyboardSheetAvoiding>,
+      );
+      const proto = (View as unknown as { prototype: Record<string, unknown> })
+        .prototype;
+      let bottom = 700; // the sheet is still short when the keyboard starts
+      proto.measureInWindow = (cb: (...n: number[]) => void) =>
+        cb(0, 127, 390, bottom - 127);
+      await act(async () => {
+        change?.({
+          endCoordinates: { screenY: 520, height: 324 },
+          duration: 250,
+        });
+        jest.advanceTimersByTime(400);
+      });
+      const read = () => {
+        const pad = screen.getByTestId("box-inner").props.style;
+        const flat = Array.isArray(pad) ? Object.assign({}, ...pad) : pad;
+        return Number(flat.paddingBottom);
+      };
+      expect(read()).toBe(180);
+      bottom = 844; // the sheet has grown to its tallest detent
+      await fireEvent(screen.getByTestId("box"), "layout", {
+        nativeEvent: { layout: { x: 0, y: 127, width: 390, height: 717 } },
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(400);
+      });
+      expect(read()).toBe(324);
     } finally {
       jest.useRealTimers();
     }

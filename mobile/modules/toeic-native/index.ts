@@ -18,6 +18,12 @@ const native = requireOptionalNativeModule<{
   closePcm(): Promise<void>;
   capabilities(): Promise<Capabilities>;
   answerFeedback(correct: boolean): Promise<void>;
+  startMic?(): Promise<void>;
+  stopMic?(): Promise<void>;
+  addListener?(
+    name: "micBuffer",
+    listener: (event: { data: string }) => void,
+  ): { remove(): void };
 }>("ToeicNative");
 export const nativeCapabilities = () =>
   (Platform.OS === "ios" ? native?.capabilities() : undefined) ??
@@ -42,4 +48,19 @@ export const pcmOutput = {
     Promise.reject(new Error("Cần mở bản ứng dụng mới để nghe giọng nói.")),
   flush: () => native?.flushPcm(),
   close: () => native?.closePcm(),
+};
+
+/**
+ * The call microphone (iOS): captured by the same audio engine that plays the assistant's voice, with
+ * echo cancellation and automatic gain, as 16 kHz mono PCM16 in base64 chunks. A build without it
+ * (older app, Android) reports `supported: false` and the caller uses the generic recorder instead.
+ */
+export const callMic = {
+  supported:
+    Platform.OS === "ios" && !!native?.startMic && !!native?.addListener,
+  start: () =>
+    native?.startMic?.() ?? Promise.reject(new Error("Không có micro.")),
+  stop: () => native?.stopMic?.(),
+  onBuffer: (listener: (base64Pcm: string) => void) =>
+    native?.addListener?.("micBuffer", (e) => listener(e.data)),
 };
